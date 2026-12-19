@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -227,6 +227,32 @@ describe('chat workspace', () => {
     expect(await screen.findByText('Pack a light jacket.')).toBeInTheDocument();
     expect(sent).toEqual([{ content: 'What should I pack?', conversationId: 'chat-1' }]);
     expect(screen.getAllByRole('link', { name: 'Trip to Kyoto' })).toHaveLength(1);
+  });
+
+  it('moves a chat to the top of the sidebar after its reply finishes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/conversation' && init?.method === 'POST') {
+        return new Response(
+          'event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n'
+          + 'event: done\ndata: {"messageId":"reply-3","text":"It is 9 am in Tokyo.","toolsUsed":[]}\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation/chat-2/messages') return Response.json({ success: true, data: { messages: [] } });
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    const user = userEvent.setup();
+    renderChat('/chats/chat-2');
+    const sidebar = screen.getByRole('navigation', { name: 'Chats' });
+    await within(sidebar).findByRole('link', { name: 'Team time zones' });
+    const sidebarTitles = () => within(sidebar).getAllByRole('link').map((link) => link.textContent);
+    expect(sidebarTitles()).toEqual(['Trip to Kyoto', 'Team time zones']);
+
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What time is it in Tokyo?{Enter}');
+
+    expect(await screen.findByText('It is 9 am in Tokyo.')).toBeInTheDocument();
+    expect(sidebarTitles()).toEqual(['Team time zones', 'Trip to Kyoto']);
   });
 
   it('removes the unfinished reply when the stream reports an error', async () => {

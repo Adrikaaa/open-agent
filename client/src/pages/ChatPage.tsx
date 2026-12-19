@@ -133,6 +133,13 @@ export function ChatPage() {
         message.id === 'assistant-pending'
           ? { ...message, id: event.messageId, content: event.text, toolsUsed: event.toolsUsed }
           : message));
+      if (chatId) {
+        // The server now lists this chat first, so move it to the top of the sidebar too.
+        setChats((current) => {
+          const repliedChat = current.find((chat) => chat.id === chatId);
+          return repliedChat ? [repliedChat, ...current.filter((chat) => chat.id !== chatId)] : current;
+        });
+      }    
     } else if (event.type === 'title') {
       setChats((current) => current.map((chat) =>
         chat.id === event.conversationId ? { ...chat, title: event.title } : chat));
