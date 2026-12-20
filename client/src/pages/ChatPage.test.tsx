@@ -255,6 +255,43 @@ describe('chat workspace', () => {
     expect(sidebarTitles()).toEqual(['Team time zones', 'Trip to Kyoto']);
   });
 
+  it('moves a chat to the top while its reply is pending and keeps it there if the reply fails', async () => {
+    const encoder = new TextEncoder();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/conversation' && init?.method === 'POST') {
+        return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+      }
+      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation/chat-2/messages') return Response.json({ success: true, data: { messages: [] } });
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    const user = userEvent.setup();
+    renderChat('/chats/chat-2');
+    const sidebar = screen.getByRole('navigation', { name: 'Chats' });
+    await within(sidebar).findByRole('link', { name: 'Team time zones' });
+    const sidebarTitles = () => within(sidebar).getAllByRole('link').map((link) => link.textContent);
+
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What time is it in Tokyo?{Enter}');
+    await act(async () => {
+      stream.enqueue(encoder.encode('event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n'));
+    });
+
+    // The reply is still pending, but the chat has already moved up.
+    await waitFor(() => expect(sidebarTitles()).toEqual(['Team time zones', 'Trip to Kyoto']));
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+
+    await act(async () => {
+      stream.enqueue(encoder.encode('event: error\ndata: {"message":"The assistant could not reply. Please try again."}\n\n'));
+      stream.close();
+    });
+
+    // The reply failed, and the chat stays at the top.
+    expect(await screen.findByRole('alert')).toHaveTextContent('The assistant could not reply.');
+    expect(sidebarTitles()).toEqual(['Team time zones', 'Trip to Kyoto']);
+  });
+
   it('removes the unfinished reply when the stream reports an error', async () => {
     stubConversation(
       'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n'

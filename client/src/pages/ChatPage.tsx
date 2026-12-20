@@ -115,7 +115,16 @@ export function ChatPage() {
 
   function applyEvent(event: StreamEvent) {
     if (event.type === 'conversation') {
-      if (event.conversationId === chatId) return;
+      if (event.conversationId === chatId) {
+        // The server has saved the message, so move this chat to the top now instead of waiting
+        // for the reply, which can be slow or fail. Use the id the server sent back.
+        const sentChatId = event.conversationId;
+        setChats((current) => {
+          const sentChat = current.find((chat) => chat.id === sentChatId);
+          return sentChat ? [sentChat, ...current.filter((chat) => chat.id !== sentChatId)] : current;
+        });
+        return;
+      }
       // A new conversation already shows its first message and streaming reply, so don't reload them.
       setChats((current) => [{ id: event.conversationId, title: event.title }, ...current]);
       startedChatId.current = event.conversationId;
@@ -133,13 +142,6 @@ export function ChatPage() {
         message.id === 'assistant-pending'
           ? { ...message, id: event.messageId, content: event.text, toolsUsed: event.toolsUsed }
           : message));
-      if (chatId) {
-        // The server now lists this chat first, so move it to the top of the sidebar too.
-        setChats((current) => {
-          const repliedChat = current.find((chat) => chat.id === chatId);
-          return repliedChat ? [repliedChat, ...current.filter((chat) => chat.id !== chatId)] : current;
-        });
-      }    
     } else if (event.type === 'title') {
       setChats((current) => current.map((chat) =>
         chat.id === event.conversationId ? { ...chat, title: event.title } : chat));
