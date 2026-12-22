@@ -85,12 +85,14 @@ const answerAfterToolLimitMiddleware = createMiddleware({
 
 /**
  * Builds the tool-using assistant, optionally with a test or alternate model.
- * `extraPrompt` (e.g. a user's preferences) is added after the base instructions for this agent only.
+ * `disabledTools` are left out of this agent; `extraPrompt` (e.g. a user's preferences) is added after the base
+ * instructions for this agent only.
  */
-export function buildAgent(model?: BaseChatModel, extraPrompt = '') {
+export function buildAgent(model?: BaseChatModel, disabledTools: readonly string[] = [], extraPrompt = '') {
+  const disabled = new Set(disabledTools);
   const agent = createAgent({
     model: model ?? llmService.getChatModel(),
-    tools,
+    tools: tools.filter((tool) => !disabled.has(tool.name)),
     systemPrompt: extraPrompt ? `${BASE_SYSTEM_PROMPT}\n\n${extraPrompt}` : BASE_SYSTEM_PROMPT,
     middleware: [
       // afterModel hooks run in reverse middleware-array order.
