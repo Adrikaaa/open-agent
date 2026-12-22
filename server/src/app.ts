@@ -31,7 +31,10 @@ export function createApp(deps: {
   authController?: AuthController;
 } = {}) {
   const app = express();
-  const getAgent = lazy(() => (deps.buildAgent ?? buildAgent)());
+  const getDefaultAgent = lazy(() => (deps.buildAgent ?? buildAgent)());
+  // A user with saved preferences gets an agent built for this request, so prompts never leak across users.
+  const getAgent = (extraPrompt = '') =>
+    extraPrompt ? (deps.buildAgent ?? buildAgent)(undefined, extraPrompt) : getDefaultAgent();
   const getTitleAgent = lazy(() => (deps.buildTitleAgent ?? buildTitleAgent)());
   app.use(createRequestId({ logRequests: config.nodeEnv !== 'test' }));
   app.use(helmet());

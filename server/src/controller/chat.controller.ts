@@ -4,7 +4,10 @@ import { chatDAO } from '../DAO/chat.dao.js';
 import type { ChatDAO } from '../DAO/chat.dao.js';
 import { messageDAO } from '../DAO/message.dao.js';
 import type { MessageDAO } from '../DAO/message.dao.js';
+import { userDAO } from '../DAO/user.dao.js';
+import type { UserDAO } from '../DAO/user.dao.js';
 import { streamAgentReply } from '../agent/streamAgentReply.js';
+import { buildUserPreferencesPrompt } from '../agent/agent.js';
 import type { buildAgent } from '../agent/agent.js';
 import { fallbackTitle, generateTitle } from '../agent/titleAgent.js';
 import type { TitleAgent } from '../agent/titleAgent.js';
@@ -14,7 +17,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { startSsePing, writeSseEvent } from '../utils/sse.js';
 
 type Agent = ReturnType<typeof buildAgent>;
-type AgentGetter = () => Agent;
+type AgentGetter = (extraPrompt?: string) => Agent;
 type TitleAgentGetter = () => TitleAgent;
 
 const TITLE_TIMEOUT_MS = 10_000;
@@ -30,6 +33,7 @@ export class ChatController {
     private readonly getTitleAgent: TitleAgentGetter,
     private readonly chats: ChatDAO = chatDAO,
     private readonly messages: MessageDAO = messageDAO,
+    private readonly users: UserDAO = userDAO,
   ) {}
 
   /** Lists the signed-in user's recent conversations. */
@@ -66,7 +70,8 @@ export class ChatController {
     const { content, conversationId } = matchedData<{ content: string; conversationId?: string }>(req);
     const userId = req.userId!;
     // Build the agent first so a configuration error never leaves an empty conversation behind.
-    const agent = this.getAgent();
+    const instructions = await this.users.findInstructions(userId);
+    const agent = this.getAgent(buildUserPreferencesPrompt(instructions));
     const chat = conversationId
       ? await this.findOwned(conversationId, userId)
       : await this.chats.create(userId);
