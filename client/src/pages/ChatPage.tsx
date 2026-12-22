@@ -205,14 +205,15 @@ export function ChatPage() {
           role: 'assistant',
           content: event.text,
           toolsUsed: event.toolsUsed,
+          ...(event.usage ? { usage: event.usage } : {}),
         };
         if (current.some((message) => message.id === event.messageId)) {
           return current
             .filter((message) => message.id !== 'assistant-pending')
-            .map((message) => message.id === event.messageId ? reply : message);
+            .map((message) => (message.id === event.messageId ? reply : message));
         }
         if (current.some((message) => message.id === 'assistant-pending')) {
-          return current.map((message) => message.id === 'assistant-pending' ? reply : message);
+          return current.map((message) => (message.id === 'assistant-pending' ? reply : message));
         }
         return [...current, reply];
       });
