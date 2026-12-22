@@ -31,10 +31,12 @@ export function createApp(deps: {
   authController?: AuthController;
 } = {}) {
   const app = express();
-  const getDefaultAgent = lazy(() => (deps.buildAgent ?? buildAgent)());
-  // A user with saved preferences gets an agent built for this request, so prompts never leak across users.
-  const getAgent = (extraPrompt = '') =>
-    extraPrompt ? (deps.buildAgent ?? buildAgent)(undefined, extraPrompt) : getDefaultAgent();
+  const buildReplyAgent = deps.buildAgent ?? buildAgent;
+  const defaultAgent = lazy(() => buildReplyAgent());
+  // Chats with disabled tools or users with saved preferences get an agent built for this request,
+  // so settings and prompts never leak across chats or users.
+  const getAgent = (disabledTools: readonly string[], extraPrompt = '') =>
+    disabledTools.length || extraPrompt ? buildReplyAgent(undefined, disabledTools, extraPrompt) : defaultAgent();
   const getTitleAgent = lazy(() => (deps.buildTitleAgent ?? buildTitleAgent)());
   app.use(createRequestId({ logRequests: config.nodeEnv !== 'test' }));
   app.use(helmet());
