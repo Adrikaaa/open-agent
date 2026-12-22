@@ -51,7 +51,13 @@ describe('conversation API', () => {
   });
 
   it('starts a conversation, streams the reply, saves both messages, and saves the AI title', async () => {
-    const app = scriptedApp([new AIMessage('The answer is 42.')], [new AIMessage('"Title: The Ultimate Answer."')]);
+    const titleModel = new ScriptedModel([new AIMessage('"Title: The Ultimate Answer."')]);
+    const titleSpy = vi.spyOn(titleModel, '_generate');
+
+    const app = createApp({
+      buildAgent: () => buildAgent(new ScriptedModel([new AIMessage('The answer is 42.')])),
+      buildTitleAgent: () => buildTitleAgent(titleModel),
+    });
     const token = await register(app, 'stream@example.com');
     const response = await request(app)
       .post('/api/conversation')
@@ -69,6 +75,68 @@ describe('conversation API', () => {
     expect(messages.map((message) => message.role)).toEqual(['user', 'assistant']);
     expect(messages[1].content).toBe('The answer is 42.');
     expect(savedChat?.title).toBe('The Ultimate Answer');
+    expect(titleSpy).toHaveBeenCalledTimes(1);
+
+    const titleMessages = titleSpy.mock.calls[0][0];
+
+    expect(titleMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          content: 'User: What is the answer?\nAssistant: The answer is 42.',
+        }),
+      ]),
+    );
+  });
+
+  it('generates a title from the first user message after a successful retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const titleModel = new ScriptedModel([new AIMessage('Docker Networking')]);
+
+    const titleSpy = vi.spyOn(titleModel, '_generate');
+
+    const replyModel = new ScriptedModel([new AIMessage('Docker containers communicate through networks.')]);
+
+    vi.spyOn(replyModel, '_generate').mockRejectedValueOnce(new Error('Simulated assistant failure'));
+
+    const app = createApp({
+      buildAgent: () => buildAgent(replyModel),
+      buildTitleAgent: () => buildTitleAgent(titleModel),
+    });
+
+    const token = await register(app, 'retry-title@example.com');
+    const first = await request(app)
+      .post('/api/conversation')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: 'Explain Docker networking.' });
+
+    const chatId = conversationIdFrom(first.text);
+    expect(first.text).toContain('event: error');
+    expect(first.text).not.toContain('event: done');
+    expect(first.text).not.toContain('event: title');
+    expect(titleSpy).not.toHaveBeenCalled();
+
+    expect((await ChatModel.findById(chatId))?.title).toBe('New chat');
+    const second = await request(app).post('/api/conversation').set('Authorization', `Bearer ${token}`).send({
+      content: 'Please try again.',
+      conversationId: chatId,
+    });
+
+    expect(second.text).toContain('event: done');
+    expect(second.text).toContain('event: title');
+    expect(titleSpy).toHaveBeenCalledTimes(1);
+
+    expect((await ChatModel.findById(chatId))?.title).toBe('Docker Networking');
+    const titleMessages = titleSpy.mock.calls[0][0];
+
+    expect(titleMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          content:
+            'User: Explain Docker networking.\nAssistant: Docker containers communicate through networks.',
+        }),
+      ]),
+    );
   });
 
   it('continues an existing conversation without creating or renaming one', async () => {
@@ -144,6 +212,62 @@ describe('conversation API', () => {
       title: 'Weekend plans',
     });
     expect((await ChatModel.findById(chat._id))?.title).toBe('Weekend plans');
+  });
+
+  it('does not overwrite a manual rename while automatic title generation is pending', async () => {
+    let markTitleStarted!: () => void;
+    const titleStarted = new Promise<void>((resolve) => {
+      markTitleStarted = resolve;
+    });
+
+    let releaseTitle!: () => void;
+    const titleGate = new Promise<void>((resolve) => {
+      releaseTitle = resolve;
+    });
+
+    const titleModel = new ScriptedModel([new AIMessage('Automatic Title')]);
+    const originalGenerate = titleModel._generate.bind(titleModel);
+    const titleSpy = vi.spyOn(titleModel, '_generate').mockImplementation(async (messages, options, runManager) => {
+      markTitleStarted();
+      await titleGate;
+      return originalGenerate(messages, options, runManager);
+    });
+
+    const app = createApp({
+      buildAgent: () => buildAgent(new ScriptedModel([new AIMessage('Here is your answer.')])),
+      buildTitleAgent: () => buildTitleAgent(titleModel),
+    });
+
+    const token = await register(app, 'delayed-title@example.com');
+
+    const responsePromise = request(app)
+      .post('/api/conversation')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: 'Explain Docker.' })
+      .then((response) => response);
+
+    // Wait until automatic title generation has started.
+    await titleStarted;
+
+    const chatId = (await ChatModel.findOne({}))!._id.toString();
+
+    const rename = await request(app)
+      .patch(`/api/conversation/${chatId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'My Manual Title' });
+
+    expect(rename.status).toBe(200);
+
+    // Allow automatic title generation to finish.
+    releaseTitle();
+
+    const response = await responsePromise;
+    const savedChat = await ChatModel.findById(chatId);
+
+    expect(titleSpy).toHaveBeenCalledTimes(1);
+    expect(response.text).toContain('event: done');
+    expect(response.text).not.toContain('event: title');
+    expect(savedChat?.title).toBe('My Manual Title');
   });
 
   it('rejects an empty or overlong conversation title', async () => {
