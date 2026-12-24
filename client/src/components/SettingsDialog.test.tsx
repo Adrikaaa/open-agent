@@ -41,6 +41,19 @@ describe('SettingsDialog', () => {
     expect(about).toHaveAttribute('maxLength', '1500');
   });
 
+  it('keeps the fields and Save disabled when loading fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+      { success: false, message: 'Could not load right now', error: { code: 'X', details: [] } },
+      { status: 500 },
+    )));
+    render(<SettingsDialog onClose={vi.fn()} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load right now');
+    expect(screen.getByRole('textbox', { name: 'About you' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'How should QuietChat respond?' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('saves both fields, shows a saved state, and clears it after another edit', async () => {
     const fetchMock = stubInstructionsApi();
     const user = userEvent.setup();

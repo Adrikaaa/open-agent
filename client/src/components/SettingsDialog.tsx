@@ -22,14 +22,17 @@ export function SettingsDialog({ onClose }: Props) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+    useEffect(() => {
     let active = true;
     getInstructions()
-      .then((instructions) => { if (active) setValues(instructions); })
+      .then((instructions) => {
+        if (!active) return;
+        setValues(instructions);
+        setLoading(false);
+      })
       .catch((caught: unknown) => {
         if (active) setError(caught instanceof Error ? caught.message : 'Could not load your instructions.');
-      })
-      .finally(() => { if (active) setLoading(false); });
+      });
     return () => { active = false; };
   }, []);
 
