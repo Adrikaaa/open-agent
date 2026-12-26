@@ -1510,6 +1510,27 @@ describe('chat workspace', () => {
     expect(await screen.findByText('Tokyo is 3 hours ahead.')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
   });
+    it.each([
+    ['done', '{"messageId":"reply-1","text":"Done.","toolsUsed":[]}', '(1) Trip to Kyoto · QuietChat'],
+    ['error', '{"message":"Failed"}', 'Trip to Kyoto · QuietChat'],
+  ])('sets the right tab title on a %s event in a hidden tab', async (type, data, expected) => {
+    const controlled = stubControlledConversation();
+    const user = userEvent.setup();
+    renderChat('/chats/chat-1');
+    await waitFor(() => expect(document.title).toBe('Trip to Kyoto · QuietChat'));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}');
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    try {
+      await act(async () => {
+        controlled.push(`event: ${type}\ndata: ${data}\n\n`);
+        controlled.close();
+      });
+      await waitFor(() => expect(document.title).toBe(expected));
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   describe('voice input', () => {
     afterEach(() => {
