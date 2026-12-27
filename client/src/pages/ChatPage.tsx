@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client.ts';
 import {
+  branchChat,
   getChat,
   listChats,
   listMessages,
@@ -177,7 +178,7 @@ export function ChatPage() {
 
   useEffect(() => {
     if (isNearBottomRef.current) {
-      bottom.current?.scrollIntoView({ behavior: 'auto' });
+      bottom.current?.scrollIntoView?.({ behavior: 'auto' });
     }
   }, [messages]);
 
@@ -189,8 +190,8 @@ export function ChatPage() {
       document.title = 'QuietChat';
     };
   }, [activeTitle]);
-    const markResponseDone = useBackgroundDoneTitle(activeTitle);
-    
+  const markResponseDone = useBackgroundDoneTitle(activeTitle);
+
   // The server creates a conversation with the first message, so a new chat is just the empty composer.
   function newChat() {
     abortVoice();
@@ -230,6 +231,30 @@ export function ChatPage() {
   async function handleRenameChat(id: string, newTitle: string) {
     const updatedChat = await renameChat(id, newTitle);
     setChats((current) => current.map((chat) => (chat.id === id ? updatedChat : chat)));
+  }
+
+  async function handleBranch(messageId: string) {
+    if (!chatId || busy) return;
+
+    setError('');
+
+    try {
+      const newChat = await branchChat(chatId, messageId);
+
+      setChats((current) => [
+        newChat,
+        ...current.filter((chat) => chat.id !== newChat.id),
+      ]);
+
+      setSidebarOpen(false);
+      navigate(`/chats/${newChat.id}`);
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError
+          ? reason.message
+          : 'Unable to branch this conversation.',
+      );
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -551,6 +576,7 @@ export function ChatPage() {
             activeTools={activeTools}
             onSuggestion={applySuggestion}
             onRegenerate={regenerate}
+            onBranch={handleBranch}
           />
           <div ref={bottom} />
         </section>
