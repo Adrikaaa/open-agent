@@ -6,6 +6,7 @@ import { messageDAO } from '../DAO/message.dao.js';
 import type { MessageDAO } from '../DAO/message.dao.js';
 import { streamAgentReply } from '../agent/streamAgentReply.js';
 import type { buildAgent } from '../agent/agent.js';
+import { DEFAULT_RESPONSE_STYLE, type ResponseStyle } from '../agent/responseStyles.js';
 import { fallbackTitle, generateTitle } from '../agent/titleAgent.js';
 import type { TitleAgent } from '../agent/titleAgent.js';
 import { DEFAULT_CHAT_TITLE } from '../models/chat.model.js';
@@ -14,7 +15,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { startSsePing, writeSseEvent } from '../utils/sse.js';
 
 type Agent = ReturnType<typeof buildAgent>;
-type AgentGetter = (disabledTools: readonly string[]) => Agent;
+type AgentGetter = (disabledTools: readonly string[], style: ResponseStyle) => Agent;
 type TitleAgentGetter = () => TitleAgent;
 
 const TITLE_TIMEOUT_MS = 10_000;
@@ -134,6 +135,14 @@ export class ChatController {
     sendSuccess(res, 200, 'Conversation tools updated', { conversation });
   };
 
+  /** Changes the response style of a conversation owned by the caller. */
+  updateStyle: RequestHandler = async (req, res) => {
+    const { conversationId, style } = matchedData<{ conversationId: string; style: ResponseStyle }>(req);
+    const conversation = await this.chats.updateStyleForUser(conversationId, req.userId!, style);
+    if (!conversation) throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+    sendSuccess(res, 200, 'Conversation style updated', { conversation });
+  };
+
   /** Lists chronological messages after checking conversation ownership. */
   listMessages: RequestHandler = async (req, res) => {
     const { conversationId } = matchedData<{ conversationId: string }>(req);
@@ -148,23 +157,29 @@ export class ChatController {
       content,
       conversationId,
       disabledTools: initialTools,
+      style: initialStyle,
     } = matchedData<{
       content: string;
       conversationId?: string;
       disabledTools?: string[];
+      style?: ResponseStyle;
     }>(req);
     const userId = req.userId!;
 
     if (conversationId && initialTools !== undefined) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Update existing chat tools using the tools endpoint');
     }
+    if (conversationId && initialStyle !== undefined) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Update an existing chat style using the style endpoint');
+    }
 
     const existing = conversationId ? await this.findOwned(conversationId, userId) : undefined;
     const disabledTools = existing?.disabledTools ?? initialTools ?? [];
+    const style = existing?.style ?? initialStyle ?? DEFAULT_RESPONSE_STYLE;
 
     // Build the agent before creating a chat so configuration errors leave no empty conversation.
-    const agent = this.getAgent(disabledTools);
-    const chat = existing ?? (await this.chats.create(userId, disabledTools));
+    const agent = this.getAgent(disabledTools, style);
+    const chat = existing ?? (await this.chats.create(userId, disabledTools, style));
     const chatId = chat._id.toString();
 
     // Acquire the in-process generation guard synchronously.
@@ -299,7 +314,7 @@ export class ChatController {
       }
 
       const [userMessage, assistantMessage] = latestPair;
-      const agent = this.getAgent(chat.disabledTools);
+      const agent = this.getAgent(chat.disabledTools, chat.style);
 
       // Keep the latest user prompt in history, but exclude its old assistant answer.
       const history = recentMessages.slice(0, -1).map((message) => ({
