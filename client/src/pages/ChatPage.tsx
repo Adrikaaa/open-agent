@@ -62,7 +62,9 @@ export function ChatPage() {
   const [chatsStatus, setChatsStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
   const [settledChatId, setSettledChatId] = useState<string>();
   const [messages, setMessages] = useState<Message[]>([]);
-  const [prompt, setPrompt] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = chatId ?? 'new';
+  const prompt = drafts[draftKey] ?? '';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -87,6 +89,10 @@ export function ChatPage() {
   const disabledTools = chatId
     ? (chats.find((chat) => chat.id === chatId)?.disabledTools ?? [])
     : newChatDisabledTools;
+
+  function setPrompt(value: string) {
+    setDrafts((current) => ({ ...current, [draftKey]: value }));
+  }
 
   function resetAutoScroll() {
     isNearBottomRef.current = true;
@@ -188,6 +194,7 @@ export function ChatPage() {
   // The server creates a conversation with the first message, so a new chat is just the empty composer.
   function newChat() {
     abortVoice();
+    setDrafts((current) => ({ ...current, new: '' }));
     setError('');
     setSidebarOpen(false);
     setNewChatDisabledTools([]);
