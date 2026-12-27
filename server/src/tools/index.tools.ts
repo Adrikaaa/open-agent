@@ -25,6 +25,7 @@ export { default as latestNews } from './latestNews.js';
 export { default as loanEmi } from './loanEmi.js';
 export { default as mutualFundNav } from './mutualFundNav.js';
 export { default as npmPackage } from './npmPackage.js';
+export { default as numberBaseConverter } from './numberBaseConverter.js';
 export { default as onThisDay } from './onThisDay.js';
 export { default as postalCodeLookup } from './postalCodeLookup.js';
 export { default as publicHolidays } from './publicHolidays.js';
