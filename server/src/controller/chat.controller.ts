@@ -60,6 +60,22 @@ export class ChatController {
     sendSuccess(res, 200, 'Conversation renamed', { conversation });
   };
 
+  /** Pins or unpins a conversation owned by the signed-in user. */
+  pin: RequestHandler = async (req, res) => {
+    const { conversationId, pinned } = matchedData<{
+      conversationId: string;
+      pinned: boolean;
+    }>(req);
+
+    const conversation = await this.chats.updatePinForUser(conversationId, req.userId!, pinned);
+
+    if (!conversation) {
+      throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+    }
+
+    sendSuccess(res, 200, pinned ? 'Conversation pinned' : 'Conversation unpinned', { conversation });
+  };
+
   /** Creates a new conversation from the selected message and its history. */
   branchMessage: RequestHandler = async (req, res) => {
     const { conversationId, messageId } = matchedData<{
@@ -131,7 +147,11 @@ export class ChatController {
       disabledTools: string[];
     }>(req);
     const conversation = await this.chats.updateToolsForUser(conversationId, req.userId!, disabledTools);
-    if (!conversation) throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+
+    if (!conversation) {
+      throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+    }
+
     sendSuccess(res, 200, 'Conversation tools updated', { conversation });
   };
 

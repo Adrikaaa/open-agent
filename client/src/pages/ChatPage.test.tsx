@@ -234,13 +234,17 @@ describe('chat workspace', () => {
   });
 
   it('updates the browser tab title when switching to another chat', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages' || url === '/api/conversation/chat-2/messages') {
-        return Response.json({ success: true, data: { messages: [] } });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages' || url === '/api/conversation/chat-2/messages') {
+          return Response.json({ success: true, data: { messages: [] } });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
     await waitFor(() => expect(document.title).toBe('Trip to Kyoto · QuietChat'));
@@ -251,19 +255,25 @@ describe('chat workspace', () => {
   });
 
   it('updates the browser tab title after renaming the open chat', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/conversation/chat-1' && init?.method === 'PATCH') {
-        return Response.json({
-          success: true,
-          data: { conversation: { id: 'chat-1', title: 'Spring in Kyoto', updatedAt: new Date().toISOString() } },
-        });
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') {
-        return Response.json({ success: true, data: { messages: [] } });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/conversation/chat-1' && init?.method === 'PATCH') {
+          return Response.json({
+            success: true,
+            data: {
+              conversation: { id: 'chat-1', title: 'Spring in Kyoto', updatedAt: new Date().toISOString() },
+            },
+          });
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({ success: true, data: { messages: [] } });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
     await waitFor(() => expect(document.title).toBe('Trip to Kyoto · QuietChat'));
@@ -288,9 +298,11 @@ describe('chat workspace', () => {
 
   it('sends selected tools with the first message of a new chat', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/tools') return Response.json({
-        success: true, data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
-      });
+      if (url === '/api/tools')
+        return Response.json({
+          success: true,
+          data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
+        });
       if (url === '/api/conversation' && init?.method === 'POST') {
         expect(JSON.parse(String(init.body))).toEqual({
           content: 'Hello',
@@ -298,11 +310,12 @@ describe('chat workspace', () => {
           disabledTools: ['calculator'],
         });
         return new Response(
-          'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n'
-          + 'event: done\ndata: {"messageId":"reply-1","text":"Hi","toolsUsed":[]}\n\n',
+          'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n' +
+            'event: done\ndata: {"messageId":"reply-1","text":"Hi","toolsUsed":[]}\n\n',
         );
       }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -364,25 +377,39 @@ describe('chat workspace', () => {
   it('saves tool changes for the selected chat and reports failed saves', async () => {
     let failSave = false;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/tools') return Response.json({
-        success: true, data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
-      });
+      if (url === '/api/tools')
+        return Response.json({
+          success: true,
+          data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
+        });
       if (url === '/api/conversation/chat-1/tools' && init?.method === 'PATCH') {
-        if (failSave) return Response.json({
-          success: false, message: 'Unable to save tools', error: { code: 'FAILED', details: [] },
-        }, { status: 500 });
+        if (failSave)
+          return Response.json(
+            {
+              success: false,
+              message: 'Unable to save tools',
+              error: { code: 'FAILED', details: [] },
+            },
+            { status: 500 },
+          );
         expect(JSON.parse(String(init.body))).toEqual({ disabledTools: ['calculator'] });
         return Response.json({
-          success: true, data: { conversation: { ...chats[0], disabledTools: ['calculator'] } },
+          success: true,
+          data: { conversation: { ...chats[0], disabledTools: ['calculator'] } },
         });
       }
-      if (url === '/api/conversation/chat-1') return Response.json({
-        success: true, data: { conversation: { ...chats[0], disabledTools: [] } },
-      });
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') return Response.json({
-        success: true, data: { messages: [] },
-      });
+      if (url === '/api/conversation/chat-1')
+        return Response.json({
+          success: true,
+          data: { conversation: { ...chats[0], disabledTools: [] } },
+        });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation/chat-1/messages')
+        return Response.json({
+          success: true,
+          data: { messages: [] },
+        });
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -400,19 +427,28 @@ describe('chat workspace', () => {
 
   it('waits for tool settings to save before sending a message', async () => {
     let finishSave!: (response: Response) => void;
-    const saveResponse = new Promise<Response>((resolve) => { finishSave = resolve; });
+    const saveResponse = new Promise<Response>((resolve) => {
+      finishSave = resolve;
+    });
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/tools') return Response.json({
-        success: true, data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
-      });
+      if (url === '/api/tools')
+        return Response.json({
+          success: true,
+          data: { tools: [{ name: 'calculator', description: 'Calculate numbers' }] },
+        });
       if (url === '/api/conversation/chat-1/tools' && init?.method === 'PATCH') return saveResponse;
-      if (url === '/api/conversation/chat-1') return Response.json({
-        success: true, data: { conversation: { ...chats[0], disabledTools: [] } },
-      });
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') return Response.json({
-        success: true, data: { messages: [] },
-      });
+      if (url === '/api/conversation/chat-1')
+        return Response.json({
+          success: true,
+          data: { conversation: { ...chats[0], disabledTools: [] } },
+        });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation/chat-1/messages')
+        return Response.json({
+          success: true,
+          data: { messages: [] },
+        });
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -423,12 +459,18 @@ describe('chat workspace', () => {
     expect(await screen.findByText('Saving tools…')).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}');
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/conversation', expect.objectContaining({ method: 'POST' }));
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/conversation',
+      expect.objectContaining({ method: 'POST' }),
+    );
 
     await act(async () => {
-      finishSave(Response.json({
-        success: true, data: { conversation: { ...chats[0], disabledTools: ['calculator'] } },
-      }));
+      finishSave(
+        Response.json({
+          success: true,
+          data: { conversation: { ...chats[0], disabledTools: ['calculator'] } },
+        }),
+      );
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled());
   });
@@ -785,6 +827,77 @@ describe('chat workspace', () => {
       expect.objectContaining({ method: 'PATCH' }),
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('preserves a renamed title when pinning finishes without reloading chats', async () => {
+    let finishPin!: (response: Response) => void;
+    const pinResponse = new Promise<Response>((resolve) => {
+      finishPin = resolve;
+    });
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/conversation') {
+        return Response.json({ success: true, data: { conversations: chats } });
+      }
+
+      if (url === '/api/conversation/chat-1/pin' && init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toEqual({ pinned: true });
+        return pinResponse;
+      }
+
+      if (url === '/api/conversation/chat-1' && init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toEqual({ title: 'Spring in Kyoto' });
+        return Response.json({
+          success: true,
+          data: {
+            conversation: {
+              id: 'chat-1',
+              title: 'Spring in Kyoto',
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        });
+      }
+
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderChat('/chats');
+
+    await screen.findByRole('link', { name: 'Trip to Kyoto' });
+
+    await user.click(screen.getByRole('button', { name: 'Pin Trip to Kyoto' }));
+
+    await user.click(screen.getByRole('button', { name: 'Rename Trip to Kyoto' }));
+    const titleInput = screen.getByRole('textbox', { name: 'Chat title' });
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Spring in Kyoto');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('link', { name: 'Spring in Kyoto' })).toBeInTheDocument();
+
+    await act(async () => {
+      finishPin(
+        Response.json({
+          success: true,
+          data: {
+            conversation: {
+              id: 'chat-1',
+              title: 'Trip to Kyoto',
+              updatedAt: chats[0].updatedAt,
+              pinnedAt: new Date().toISOString(),
+            },
+          },
+        }),
+      );
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Pinned' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Spring in Kyoto' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Trip to Kyoto' })).not.toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('validates a blank title and displays rename request errors accessibly', async () => {
@@ -2172,7 +2285,7 @@ describe('chat workspace', () => {
     expect(await screen.findByText('Tokyo is 3 hours ahead.')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
   });
-    it.each([
+  it.each([
     ['done', '{"messageId":"reply-1","text":"Done.","toolsUsed":[]}', '(1) Trip to Kyoto · QuietChat'],
     ['error', '{"message":"Failed"}', 'Trip to Kyoto · QuietChat'],
   ])('sets the right tab title on a %s event in a hidden tab', async (type, data, expected) => {
@@ -2479,14 +2592,19 @@ describe('chat loading placeholders', () => {
     { id: 'chat-2', title: 'Second', updatedAt: new Date().toISOString() },
   ];
   const chatList = () => Response.json({ success: true, data: { conversations: chats } });
-  const messageList = (content: string) => Response.json({
-    success: true, data: { messages: [{ id: content, role: 'assistant', content }] },
-  });
+  const messageList = (content: string) =>
+    Response.json({
+      success: true,
+      data: { messages: [{ id: content, role: 'assistant', content }] },
+    });
   const never = () => new Promise<Response>(() => {});
 
   function renderPage(path: string, respond: (url: string) => Response | Promise<Response>) {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => respond(url)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => respond(url)),
+    );
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     render(
       <MemoryRouter initialEntries={[path]}>
@@ -2520,7 +2638,9 @@ describe('chat loading placeholders', () => {
   });
 
   it('replaces placeholders with the loaded messages', async () => {
-    renderPage('/chats/chat-1', (url) => (url === '/api/conversation' ? chatList() : messageList('Hello there')));
+    renderPage('/chats/chat-1', (url) =>
+      url === '/api/conversation' ? chatList() : messageList('Hello there'),
+    );
 
     expect(await screen.findByText('Hello there')).toBeInTheDocument();
     expect(screen.queryByTestId('message-placeholders')).not.toBeInTheDocument();
@@ -2541,8 +2661,13 @@ describe('chat loading placeholders', () => {
     let finishSecond: (response: Response) => void = () => {};
     renderPage('/chats/chat-1', (url) => {
       if (url === '/api/conversation') return chatList();
-      if (url.includes('chat-1')) return new Promise<Response>((resolve) => { finishFirst = resolve; });
-      return new Promise<Response>((resolve) => { finishSecond = resolve; });
+      if (url.includes('chat-1'))
+        return new Promise<Response>((resolve) => {
+          finishFirst = resolve;
+        });
+      return new Promise<Response>((resolve) => {
+        finishSecond = resolve;
+      });
     });
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Second' }));
     await act(async () => finishSecond(messageList('From the second chat')));

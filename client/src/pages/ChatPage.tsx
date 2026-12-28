@@ -6,6 +6,7 @@ import {
   getChat,
   listChats,
   listMessages,
+  pinChat,
   renameChat,
   streamMessage,
   streamRegenerate,
@@ -307,6 +308,13 @@ export function ChatPage() {
       );
     }
   }
+  async function handlePinChat(id: string, pinned: boolean) {
+    const updatedChat = await pinChat(id, pinned);
+
+    setChats((current) =>
+      current.map((chat) => (chat.id === id ? { ...chat, pinnedAt: updatedChat.pinnedAt } : chat)),
+    );
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -601,6 +609,7 @@ export function ChatPage() {
         collapsed={sidebarCollapsed}
         onNewChat={newChat}
         onRenameChat={handleRenameChat}
+        onPinChat={handlePinChat}
         onSignOut={() => void logout()}
         onClose={() => setSidebarOpen(false)}
         onCollapse={collapseSidebar}
