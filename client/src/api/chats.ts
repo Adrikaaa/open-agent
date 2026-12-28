@@ -20,6 +20,7 @@ export type Message = {
   toolsUsed?: string[];
   usage?: TokenUsage;
 };
+export type ChatAttachment = { name: string; text: string };
 
 export async function listChats(): Promise<Chat[]> {
   return (await request<{ conversations: Chat[] }>('/conversation')).conversations;
@@ -65,6 +66,7 @@ export async function branchChat(chatId: string, messageId: string): Promise<Cha
 export function streamMessage(
   content: string,
   conversationId?: string,
+  attachment?: ChatAttachment,
   disabledTools?: string[],
   style?: ResponseStyle,
 ): Promise<Response> {
@@ -73,6 +75,7 @@ export function streamMessage(
     body: JSON.stringify({
       content,
       conversationId,
+      ...(attachment ? { attachment } : {}),
       disabledTools: conversationId || !disabledTools?.length ? undefined : disabledTools,
       style: conversationId || style === 'default' ? undefined : style,
     }),

@@ -12,6 +12,7 @@ import {
   updateChatStyle,
   updateChatTools,
   type Chat,
+  type ChatAttachment,
   type Message,
   type ResponseStyle,
 } from '../api/chats.ts';
@@ -69,6 +70,8 @@ export function ChatPage() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const draftKey = chatId ?? 'new';
   const prompt = drafts[draftKey] ?? '';
+  const [attachment, setAttachment] = useState<ChatAttachment>();
+  const [attachmentResetKey, setAttachmentResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -151,6 +154,7 @@ export function ChatPage() {
     setActiveTools([]);
     abortVoice();
     setError('');
+    setAttachment(undefined);
 
     if (!chatId) {
       resetAutoScroll();
@@ -219,6 +223,8 @@ export function ChatPage() {
     abortVoice();
     setDrafts((current) => ({ ...current, new: '' }));
     setError('');
+    setAttachment(undefined);
+    setAttachmentResetKey((current) => current + 1);
     setSidebarOpen(false);
     setNewChatDisabledTools([]);
     setNewChatStyle('default');
@@ -312,6 +318,7 @@ export function ChatPage() {
     let responseChatId = chatId;
     abortVoice();
     setPrompt('');
+    setAttachment(undefined);
     setError('');
     setActiveTools([]);
     setBusy(true);
@@ -322,7 +329,13 @@ export function ChatPage() {
       { id: 'assistant-pending', role: 'assistant', content: '' },
     ]);
     try {
-      const response = await streamMessage(content, chatId, chatId ? undefined : submittedDisabledTools, submittedStyle);
+      const response = await streamMessage(
+        content,
+        chatId,
+        attachment,
+        chatId ? undefined : submittedDisabledTools,
+        submittedStyle,
+      );
       if (!response.body) throw new Error('The server did not start a response stream.');
       for await (const streamEvent of readSseStream(response.body)) {
         applyEvent(streamEvent, submittedChatId, responseChatId, submittedDisabledTools, submittedStyle);
@@ -658,9 +671,12 @@ export function ChatPage() {
           <MessageInput
             value={prompt}
             busy={busy || savingTools || Boolean(pendingStyle)}
+            attachment={attachment}
+            attachmentResetKey={`${chatId ?? 'new'}:${attachmentResetKey}`}
             inputRef={input}
             voice={voice}
             onChange={setPrompt}
+            onAttachmentChange={setAttachment}
             onSubmit={submit}
           />
           <p className="mt-3 text-center text-xs text-muted">
