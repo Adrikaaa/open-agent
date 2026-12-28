@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { buildAgent } from './agent/agent.js';
+import { DEFAULT_RESPONSE_STYLE, type ResponseStyle } from './agent/responseStyles.js';
 import { buildTitleAgent } from './agent/titleAgent.js';
 import { config } from './config/env.js';
 import { authController as defaultAuthController } from './controller/auth.controller.js';
@@ -44,10 +45,12 @@ export function createApp(deps: {
   app.set('trust proxy', deps.trustedProxies ?? config.trustedProxies);
   const buildReplyAgent = deps.buildAgent ?? buildAgent;
   const defaultAgent = lazy(() => buildReplyAgent());
-  // Chats with disabled tools or users with saved preferences get an agent built for this request,
+  // Chats with custom settings or users with saved preferences get an agent built for this request,
   // so settings and prompts never leak across chats or users.
-  const getAgent = (disabledTools: readonly string[], extraPrompt = '') =>
-    disabledTools.length || extraPrompt ? buildReplyAgent(undefined, disabledTools, extraPrompt) : defaultAgent();
+  const getAgent = (disabledTools: readonly string[], style: ResponseStyle, extraPrompt = '') =>
+    disabledTools.length || style !== DEFAULT_RESPONSE_STYLE || extraPrompt
+      ? buildReplyAgent(undefined, disabledTools, style, extraPrompt)
+      : defaultAgent();
   const getTitleAgent = lazy(() => (deps.buildTitleAgent ?? buildTitleAgent)());
   app.use(createRequestId({ logRequests: config.nodeEnv !== 'test' }));
   app.use(helmet());

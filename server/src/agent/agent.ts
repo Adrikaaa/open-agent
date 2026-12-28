@@ -2,6 +2,7 @@ import { createAgent, createMiddleware, toolCallLimitMiddleware } from 'langchai
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { llmService } from '../services/llm.service.js';
+import { DEFAULT_RESPONSE_STYLE, RESPONSE_STYLES, type ResponseStyle } from './responseStyles.js';
 import { tools } from './toolRegistry.js';
 import type { CustomInstructions } from '../types/user.js';
 
@@ -85,15 +86,21 @@ const answerAfterToolLimitMiddleware = createMiddleware({
 
 /**
  * Builds the tool-using assistant, optionally with a test or alternate model.
- * `disabledTools` are left out of this agent; `extraPrompt` (e.g. a user's preferences) is added after the base
- * instructions for this agent only.
+ * `disabledTools` are left out of this agent. The chat's `style` and then `extraPrompt` (e.g. a user's
+ * preferences) are added after the base instructions for this agent only.
  */
-export function buildAgent(model?: BaseChatModel, disabledTools: readonly string[] = [], extraPrompt = '') {
+export function buildAgent(
+  model?: BaseChatModel,
+  disabledTools: readonly string[] = [],
+  style: ResponseStyle = DEFAULT_RESPONSE_STYLE,
+  extraPrompt = '',
+) {
   const disabled = new Set(disabledTools);
+  const systemPrompt = [BASE_SYSTEM_PROMPT, RESPONSE_STYLES[style]].filter(Boolean).join('\n');
   const agent = createAgent({
     model: model ?? llmService.getChatModel(),
     tools: tools.filter((tool) => !disabled.has(tool.name)),
-    systemPrompt: extraPrompt ? `${BASE_SYSTEM_PROMPT}\n\n${extraPrompt}` : BASE_SYSTEM_PROMPT,
+    systemPrompt: extraPrompt ? `${systemPrompt}\n\n${extraPrompt}` : systemPrompt,
     middleware: [
       // afterModel hooks run in reverse middleware-array order.
       answerAfterToolLimitMiddleware,
