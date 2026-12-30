@@ -116,6 +116,141 @@ describe('chat workspace', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
+  describe('quick switcher', () => {
+    beforeEach(() => {
+      // jsdom does not implement native modal dialogs.
+      HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+      };
+      HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+      };
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+    });
+
+    it.each(['ctrlKey', 'metaKey'])('opens with %s+K and returns focus to the composer', async (key) => {
+      renderChat('/chats');
+      await screen.findByRole('link', { name: 'Trip to Kyoto' });
+      const composer = screen.getByRole('textbox', { name: 'Message' });
+      composer.focus();
+      expect(fireEvent.keyDown(composer, { key: 'k', [key]: true })).toBe(false);
+      expect(screen.getByRole('combobox', { name: 'Search chat titles' })).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(composer).toHaveFocus();
+    });
+
+    it.each(['ctrlKey', 'metaKey'])('keeps message search active on %s+K', async (key) => {
+      const user = userEvent.setup();
+      renderChat('/chats');
+      const opener = screen.getByRole('button', { name: 'Search messages' });
+      await user.click(opener);
+      const search = screen.getByRole('searchbox', { name: 'Search messages' });
+      await user.keyboard('k');
+      expect(fireEvent.keyDown(search, { key: 'k', [key]: true })).toBe(false);
+      expect(screen.getByRole('dialog')).toHaveAccessibleName('Search messages');
+      expect(search).toHaveValue('k');
+      expect(search).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Esc' })).toHaveFocus();
+      await user.tab();
+      expect(search).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+
+      fireEvent.keyDown(opener, { key: 'k', [key]: true });
+      expect(screen.getByRole('dialog')).toHaveAccessibleName('Quick switcher');
+      await user.keyboard('{Escape}');
+      expect(opener).toHaveFocus();
+    });
+
+    it('keeps the switcher active until dismissed, then allows message search', async () => {
+      const user = userEvent.setup();
+      renderChat('/chats');
+      const opener = screen.getByRole('button', { name: 'Quick switcher' });
+      const search = screen.getByRole('button', { name: 'Search messages' });
+      await user.click(opener);
+      // jsdom does not make the controls behind a modal inert.
+      fireEvent.click(search);
+      expect(screen.getByRole('dialog')).toHaveAccessibleName('Quick switcher');
+      expect(screen.getByRole('combobox', { name: 'Search chat titles' })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(opener).toHaveFocus();
+      await user.click(search);
+      expect(screen.getByRole('dialog')).toHaveAccessibleName('Search messages');
+      await user.keyboard('{Escape}');
+      expect(search).toHaveFocus();
+    });
+
+    it('shows the eight most recently active chats regardless of sidebar pin order', async () => {
+      const user = userEvent.setup();
+      const recent = Array.from({ length: 8 }, (_, i) => ({
+        id: String(i),
+        title: `Conversation ${i}`,
+        updatedAt: new Date(2026, 0, 9 - i).toISOString(),
+      }));
+      const conversations = [
+        { id: 'old', title: 'Old favorite', updatedAt: '2025-12-01', pinnedAt: '2026-01-12' },
+        { ...recent[7], pinnedAt: '2026-01-11' },
+        ...recent.slice(0, 7),
+      ];
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, data: { conversations } }));
+
+      renderChat('/chats');
+      await screen.findByRole('button', { name: 'Unpin Old favorite' });
+      await user.click(screen.getByRole('button', { name: 'Quick switcher' }));
+      const list = within(screen.getByRole('listbox'));
+      const options = list.getAllByRole('option');
+      expect(options).toHaveLength(9);
+      recent.forEach(({ title }, index) => expect(options[index]).toHaveAccessibleName(title));
+      expect(options[8]).toHaveAccessibleName('New chat');
+
+      await user.keyboard('favorite');
+      expect(list.getByRole('option')).toHaveAccessibleName('Old favorite');
+      await user.keyboard('{Escape}');
+    });
+
+    it('navigates recent chats and opens the selected chat with Enter', async () => {
+      const user = userEvent.setup();
+      renderChat('/chats');
+      await screen.findByRole('link', { name: 'Trip to Kyoto' });
+      await user.click(screen.getByRole('button', { name: 'Quick switcher' }));
+      const input = screen.getByRole('combobox', { name: 'Search chat titles' });
+      expect(input).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+      await user.keyboard('{ArrowDown}');
+      const second = screen.getByRole('option', { name: 'Team time zones', selected: true });
+      expect(input).toHaveAttribute('aria-activedescendant', second.id);
+      await user.keyboard('{ArrowUp}{Enter}');
+      expect(await screen.findByText('Kyoto is mild this weekend.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('ignores message text and Enter with no results, then offers New chat when cleared', async () => {
+      const user = userEvent.setup();
+      renderChat('/chats/chat-1');
+      await screen.findByText('Kyoto is mild this weekend.');
+      await user.click(screen.getByRole('button', { name: 'Quick switcher' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Quick switcher' }));
+      const input = dialog.getByRole('combobox');
+      await user.keyboard('weekend{Enter}');
+      expect(screen.getByText('No matching chats')).toBeVisible();
+      expect(input).not.toHaveAttribute('aria-activedescendant');
+      await user.clear(input);
+      await user.keyboard('zones');
+      expect(dialog.getAllByRole('option')).toHaveLength(1);
+      expect(dialog.getByRole('option', { selected: true })).toHaveTextContent('Team time zones');
+      await user.clear(input);
+      await user.click(screen.getByRole('option', { name: 'New chat' }));
+      expect(screen.queryByText('Kyoto is mild this weekend.')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
   it('starts with the sidebar expanded when no preference is saved', async () => {
     renderChat('/chats');
     await screen.findByRole('link', { name: 'Trip to Kyoto' });
