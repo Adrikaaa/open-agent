@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../api/chats.ts';
 import { ThemeProvider } from '../theme/ThemeProvider.tsx';
@@ -27,6 +28,7 @@ describe('AppHeader export', () => {
         busy={false}
       />
       </ThemeProvider>,
+      { wrapper: MemoryRouter },
     );
     expect(screen.getByRole('button', { name: 'Export chat as Markdown' })).toBeDisabled();
 
@@ -70,6 +72,7 @@ describe('AppHeader export', () => {
       <ThemeProvider>
         <AppHeader title="Trip to Kyoto" sidebarCollapsed={false} onMenuClick={vi.fn()} onSearchClick={vi.fn()} messages={messages} />
       </ThemeProvider>,
+      { wrapper: MemoryRouter },
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Export chat as Markdown' }));
@@ -121,6 +124,7 @@ describe('AppHeader account data export', () => {
           onSearchClick={vi.fn()}
         />
       </ThemeProvider>,
+      { wrapper: MemoryRouter },
     );
 
     const exportPromise = userEvent.click(screen.getByRole('button', { name: 'Export my data' }));
@@ -172,6 +176,7 @@ describe('AppHeader account data export', () => {
           onSearchClick={vi.fn()}
         />
       </ThemeProvider>,
+      { wrapper: MemoryRouter },
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Export my data' }));

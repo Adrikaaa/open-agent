@@ -4,6 +4,7 @@ import { IconButton } from './IconButton.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import type { Message } from '../api/chats.ts';
 import { chatToMarkdown, chatTitleToFilename } from '../utils/chatMarkdown.ts';
+import { Link } from 'react-router-dom';
 import { ApiError, exportUserData } from '../api/client.ts';
 
 type Props = {
@@ -91,6 +92,14 @@ export function AppHeader({
         </IconButton>
       )}
       <ThemeToggle />
+      <Link
+        to="/settings"
+        aria-label="Settings"
+        title="Settings"
+        className="grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-text"
+      >
+        <Icon name="user" />
+      </Link>
     </header>
   );
 }
