@@ -97,8 +97,9 @@ describe('AppHeader export', () => {
 
     render(
       <ThemeProvider>
-        <AppHeader title="New chat" sidebarCollapsed={false} onMenuClick={vi.fn()} />
+        <AppHeader onSearchClick={vi.fn()} title="New chat" sidebarCollapsed={false} onMenuClick={vi.fn()} />
       </ThemeProvider>,
+      { wrapper: MemoryRouter },
     );
     await userEvent.click(screen.getByRole('button', { name: 'Custom instructions' }));
 
