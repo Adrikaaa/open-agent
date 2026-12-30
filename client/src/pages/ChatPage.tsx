@@ -691,6 +691,7 @@ export function ChatPage() {
           onMenuClick={openSidebar}
           onSearchClick={() => setSearchOpen(true)}
           messages={messages}
+          loading={messagesLoading}
           busy={busy}
           onShortcutsClick={() => setShortcutsOpen(true)}
         />
