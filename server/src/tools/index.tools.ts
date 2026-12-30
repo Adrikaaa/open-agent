@@ -8,6 +8,7 @@ export { default as calculator } from './calculator.js';
 export { default as cgpaCalculator } from './cgpaCalculator.js';
 export { default as codeforcesProfile } from './codeforcesProfile.js';
 export { default as convertTimeZone } from './convertTimeZone.js';
+export { default as countryFacts } from './countryFacts.js';
 export { default as cryptoPrice } from './cryptoPrice.js';
 export { default as currencyConverter } from './currencyConverter.js';
 export { default as currentTime } from './currentTime.js';
