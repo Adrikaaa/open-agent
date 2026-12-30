@@ -3,6 +3,7 @@ import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
+import { CopyButton } from './MessageList.tsx';
 import type { Message } from '../api/chats.ts';
 import { chatToMarkdown, chatTitleToFilename } from '../utils/chatMarkdown.ts';
 import { Link } from 'react-router-dom';
@@ -10,6 +11,7 @@ import { ApiError, exportUserData } from '../api/client.ts';
 
 type Props = {
   title: string;
+  loading?: boolean;
   sidebarCollapsed: boolean;
   onMenuClick: () => void;
   onSearchClick: () => void;
@@ -21,6 +23,7 @@ type Props = {
 
 export function AppHeader({
   title,
+  loading = false,
   sidebarCollapsed,
   onMenuClick,
   onSearchClick,
@@ -32,17 +35,27 @@ export function AppHeader({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
 
+  const conversationText = () => messages
+    .map((message) => `${message.role}: ${message.content}`)
+    .join('\n\n');
+
   function exportChat() {
     if (messages.length === 0 || busy) return;
 
-    const blob = new Blob([chatToMarkdown(title, messages)], { type: 'text/markdown' });
+    const blob = new Blob([chatToMarkdown(title, messages)], {
+      type: 'text/markdown',
+    });
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
+
     link.href = url;
     link.download = chatTitleToFilename(title);
+
     document.body.appendChild(link);
     link.click();
     link.remove();
+
     URL.revokeObjectURL(url);
   }
 
@@ -60,7 +73,11 @@ export function AppHeader({
   }
   return (
     <header className="flex h-18 shrink-0 items-center gap-2 px-4 sm:px-6 lg:px-10">
-      <IconButton label="Open sidebar" onClick={onMenuClick} className={sidebarCollapsed ? '' : 'md:hidden'}>
+      <IconButton
+        label="Open sidebar"
+        onClick={onMenuClick}
+        className={sidebarCollapsed ? '' : 'md:hidden'}
+      >
         <Icon name="panel" />
       </IconButton>
       <p className="min-w-0 flex-1 truncate px-2 text-[15px] font-medium">{title}</p>
@@ -68,6 +85,14 @@ export function AppHeader({
       <IconButton label="Search messages" onClick={onSearchClick}>
         <Icon name="search" />
       </IconButton>
+      <CopyButton
+        text={conversationText}
+        label="Copy conversation"
+        disabled={messages.length === 0 || loading || busy}
+        showLabel
+        className="!inline-flex !h-10 !w-auto shrink-0 items-center whitespace-nowrap rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-hover hover:text-text"
+      />
+
       {exportError && (
         <p role="alert" className="text-xs text-danger">
           {exportError}
