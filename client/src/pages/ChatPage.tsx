@@ -29,6 +29,7 @@ import { MessageList } from '../components/MessageList.tsx';
 import { SearchDialog } from '../components/SearchDialog.tsx';
 import { ResponseStylePicker } from '../components/ResponseStylePicker.tsx';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.ts';
+import { ReplyAnnouncer } from '../components/ReplyAnnouncer.tsx';
 import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
 import { useShortcuts } from '../hooks/useShortcuts.ts';
 import useBackgroundDoneTitle from '../hooks/useBackgroundDoneTitle.ts';
@@ -81,6 +82,7 @@ export function ChatPage() {
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState('');
+  const [announcement, setAnnouncement] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [activeTools, setActiveTools] = useState<ActiveTool[]>([]);
@@ -174,6 +176,7 @@ export function ChatPage() {
     setAttachment(undefined);
 
     if (!chatId) {
+      setAnnouncement('');
       resetAutoScroll();
       setSettledChatId(undefined);
       setMessages([]);
@@ -181,6 +184,7 @@ export function ChatPage() {
       // A chat created by the first message already shows that message and its streaming reply.
       startedChatId.current = null;
     } else {
+      setAnnouncement('');
       resetAutoScroll();
       setSettledChatId(undefined);
       setMessages([]);
@@ -350,6 +354,7 @@ export function ChatPage() {
   }
 
   function finishAbortedResponse(submittedChatId?: string, responseChatId?: string, receivedConversation = false) {
+    setAnnouncement('');
     setActiveTools([]);
     const responseIsVisible = currentChatId.current === (responseChatId ?? submittedChatId)
       || (responseChatId !== undefined && startedChatId.current === responseChatId);
@@ -383,6 +388,7 @@ export function ChatPage() {
     setActiveTools([]);
     setBusy(true);
     setStreaming(true);
+    setAnnouncement('QuietChat is replying');
     resetAutoScroll();
     setMessages((current) => [
       ...current,
@@ -417,6 +423,7 @@ export function ChatPage() {
         currentChatId.current === (responseChatId ?? submittedChatId) ||
         (responseChatId !== undefined && startedChatId.current === responseChatId);
       if (responseIsVisible) {
+        setAnnouncement('');
         setError(
           reason instanceof ApiError ? reason.message : 'The assistant could not reply. Please try again.',
         );
@@ -454,6 +461,7 @@ export function ChatPage() {
     setError('');
     setActiveTools([]);
     setBusy(true);
+    setAnnouncement('QuietChat is replying');
     setMessages((current) => [...current, { id: temporaryId, role: 'assistant', content: '' }]);
 
     let completed = false;
@@ -476,12 +484,14 @@ export function ChatPage() {
             ),
           );
         } else if (event.type === 'tool') {
+          if (event.status === 'started') setAnnouncement(`Using ${event.name.replace(/[_-]+/g, ' ')}`);
           setActiveTools((current) => {
             const existing = current.filter((tool) => tool.name !== event.name);
             return [...existing, { name: event.name, status: event.status }];
           });
         } else if (event.type === 'done') {
           completed = true;
+          setAnnouncement('Reply ready');
 
           setMessages((current) =>
             current
@@ -489,12 +499,12 @@ export function ChatPage() {
               .map((message) =>
                 message.id === messageId
                   ? {
-                      ...message,
-                      id: event.messageId,
-                      content: event.text,
-                      toolsUsed: event.toolsUsed,
-                      usage: event.usage,
-                    }
+                    ...message,
+                    id: event.messageId,
+                    content: event.text,
+                    toolsUsed: event.toolsUsed,
+                    usage: event.usage,
+                  }
                   : message,
               ),
           );
@@ -503,6 +513,7 @@ export function ChatPage() {
           break;
         } else if (event.type === 'error') {
           completed = true;
+          setAnnouncement('');
           setError(event.message);
           setMessages((current) => current.filter((message) => message.id !== temporaryId));
           setActiveTools([]);
@@ -515,6 +526,7 @@ export function ChatPage() {
       }
     } catch (reason) {
       if (requestId === regenerationId.current) {
+        setAnnouncement('');
         setError(
           reason instanceof ApiError
             ? reason.message
@@ -586,9 +598,9 @@ export function ChatPage() {
           const sentChat = current.find((chat) => chat.id === sentChatId);
           return sentChat
             ? [
-                { ...sentChat, updatedAt: new Date().toISOString() },
-                ...current.filter((chat) => chat.id !== sentChatId),
-              ]
+              { ...sentChat, updatedAt: new Date().toISOString() },
+              ...current.filter((chat) => chat.id !== sentChatId),
+            ]
             : current;
         });
         refreshChat(sentChatId);
@@ -623,7 +635,7 @@ export function ChatPage() {
       );
     } else if (event.type === 'tool') {
       if (!responseIsVisible) return;
-
+      if (event.status === 'started') setAnnouncement(`Using ${event.name.replace(/[_-]+/g, ' ')}`);
       setActiveTools((current) => {
         const existing = current.filter((tool) => tool.name !== event.name);
         return [...existing, { name: event.name, status: event.status }];
@@ -632,7 +644,7 @@ export function ChatPage() {
       if (controller && streamControllerRef.current === controller) setStreaming(false);
       markResponseDone();
       if (!responseIsVisible) return;
-
+      setAnnouncement('Reply ready');
       setMessages((current) => {
         const reply: Message = {
           id: event.messageId,
@@ -661,7 +673,7 @@ export function ChatPage() {
     } else if (event.type === 'error') {
       if (controller && streamControllerRef.current === controller) setStreaming(false);
       if (!responseIsVisible) return;
-
+      setAnnouncement('');
       setError(event.message);
       setMessages((current) => current.filter((message) => message.id !== 'assistant-pending'));
       setActiveTools([]);
@@ -685,6 +697,7 @@ export function ChatPage() {
         onCollapse={collapseSidebar}
       />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <ReplyAnnouncer message={announcement} />
         <AppHeader
           title={title}
           sidebarCollapsed={sidebarCollapsed}
