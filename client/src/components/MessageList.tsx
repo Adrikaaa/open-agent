@@ -78,6 +78,7 @@ export function MessageList({
         const canRegenerate =
           !busy &&
           message.role === 'assistant' &&
+          !message.stopped &&
           index === messages.length - 1 &&
           messages[index - 1]?.role === 'user';
 
@@ -87,7 +88,7 @@ export function MessageList({
               {message.content}
             </div>
 
-            {!busy && isPersistedMessageId(message.id) && (
+            {!busy && !message.stopped && isPersistedMessageId(message.id) && (
               <IconButton
                 label="Branch from this message"
                 onClick={() => onBranch(message.id)}
@@ -162,7 +163,7 @@ function AssistantMessage({
       {!pending && message.content && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <CopyButton text={message.content} />
-          {!busy && isPersistedMessageId(message.id) && (
+          {!busy && !message.stopped && isPersistedMessageId(message.id) && (
             <IconButton
               label="Branch from this message"
               onClick={() => onBranch(message.id)}

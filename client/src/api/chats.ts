@@ -23,6 +23,7 @@ export type Message = {
   content: string;
   toolsUsed?: string[];
   usage?: TokenUsage;
+  stopped?: boolean;
 };
 export type ChatAttachment = { name: string; text: string };
 
@@ -84,6 +85,7 @@ export function streamMessage(
   attachment?: ChatAttachment,
   disabledTools?: string[],
   style?: ResponseStyle,
+  signal?: AbortSignal,
 ): Promise<Response> {
   return requestStream('/conversation', {
     method: 'POST',
@@ -94,6 +96,7 @@ export function streamMessage(
       disabledTools: conversationId || !disabledTools?.length ? undefined : disabledTools,
       style: conversationId || style === 'default' ? undefined : style,
     }),
+    signal,
   });
 }
 
