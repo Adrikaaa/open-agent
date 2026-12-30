@@ -9,7 +9,7 @@ const songSearchSchema = z.object({
         .min(1, "Song name is required.")
         .max(100, "Song name cannot exceed 100 characters.")
         .describe('Name of the song to search for. Example: "Kesariya"'),
-    
+
     limit: z
         .number()
         .int()
@@ -47,13 +47,13 @@ function formatSong(track: ITuneTrack): string {
             !Number.isNaN(Date.parse(track.releaseDate))
             ? new Date(track.releaseDate).getUTCFullYear()
             : undefined;
-    
+
     const duration = typeof track.trackTimeMillis === "number" &&
         Number.isFinite(track.trackTimeMillis) &&
         track.trackTimeMillis >= 0
         ? formatDuration(track.trackTimeMillis)
         : undefined;
-    
+
     const fields = [
         track.trackName && `Song : ${track.trackName}`,
         track.artistName && `Artist: ${track.artistName}`,
@@ -80,7 +80,7 @@ async function searchSongs(query: string, limit: number, callerSignal?: AbortSig
 
     let response: Response;
 
-    
+
     try {
         response = await fetch(url, {
             signal: combineAbortSignal(callerSignal, 10_000),
@@ -100,7 +100,7 @@ async function searchSongs(query: string, limit: number, callerSignal?: AbortSig
         );
     }
 
-    
+
     if (response.status === 403 || response.status === 429) {
         throw new Error("Too many requests. Please try again later.");
     }
@@ -120,7 +120,7 @@ async function searchSongs(query: string, limit: number, callerSignal?: AbortSig
         throw new Error("Song search returned invalid JSON data.");
     }
 
-    
+
     if (
         typeof data !== "object" ||
         data === null ||
@@ -142,7 +142,7 @@ async function searchSongs(query: string, limit: number, callerSignal?: AbortSig
         throw new Error(`No songs found for "${query}".`);
     }
 
-    
+
     const formattedSongs = results
         .map(formatSong)
         .filter((song) => song.length > 0)
@@ -167,7 +167,7 @@ export default  tool(
             "Search for songs by name using Apple Music's Indian catalog. " +
             "Use this tool when the user asks who sang a song, which album " +
             "it belongs to, its release year, duration, or wants matching songs.",
-        
+
         schema:songSearchSchema
     }
 )

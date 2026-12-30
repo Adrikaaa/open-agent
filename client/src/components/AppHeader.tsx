@@ -10,12 +10,22 @@ type Props = {
   title: string;
   sidebarCollapsed: boolean;
   onMenuClick: () => void;
+  onSearchClick: () => void;
   messages?: readonly Message[];
   onShortcutsClick?: () => void;
   busy?: boolean;
 };
 
-export function AppHeader({ title, sidebarCollapsed, onMenuClick, messages = [], busy = false, onShortcutsClick }: Props) {
+
+export function AppHeader({
+  title,
+  sidebarCollapsed,
+  onMenuClick,
+  onSearchClick,
+  onShortcutsClick,
+  messages = [],
+  busy = false,
+}: Props) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
 
@@ -51,6 +61,10 @@ export function AppHeader({ title, sidebarCollapsed, onMenuClick, messages = [],
         <Icon name="panel" />
       </IconButton>
       <p className="min-w-0 flex-1 truncate px-2 text-[15px] font-medium">{title}</p>
+
+      <IconButton label="Search messages" onClick={onSearchClick}>
+        <Icon name="search" />
+      </IconButton>
       {exportError && (
         <p role="alert" className="text-xs text-danger">
           {exportError}
