@@ -920,6 +920,7 @@ export function ChatPage() {
               </p>
             )}
             <MessageList
+                userName={user?.name}
               messages={messages}
               loading={messagesLoading}
               busy={busy || Boolean(pendingStyle)}
