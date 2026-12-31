@@ -12,6 +12,7 @@ import {
   streamRegenerate,
   updateChatStyle,
   updateChatTools,
+  type ActiveTool,
   type Chat,
   type ChatAttachment,
   type Message,
@@ -35,7 +36,6 @@ import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
 import { useShortcuts } from '../hooks/useShortcuts.ts';
 import useBackgroundDoneTitle from '../hooks/useBackgroundDoneTitle.ts';
 
-type ActiveTool = { name: string; status: 'started' | 'finished' };
 type ChatDialog = 'search' | 'switcher' | 'shortcuts';
 
 const SCROLL_UP_TOLERANCE = 4;
@@ -171,7 +171,9 @@ export function ChatPage() {
       setBusy(false);
     }
 
-    setActiveTools([]);
+    // The first message navigates from /chats to /chats/:id while the reply is still streaming.
+    const isStartedChatStream = chatId !== undefined && startedChatId.current === chatId;
+    if (!isStartedChatStream) setActiveTools([]);
     abortVoice();
     setError('');
     setAttachment(undefined);
@@ -181,7 +183,7 @@ export function ChatPage() {
       resetAutoScroll();
       setSettledChatId(undefined);
       setMessages([]);
-    } else if (startedChatId.current === chatId) {
+    } else if (isStartedChatStream) {
       // A chat created by the first message already shows that message and its streaming reply.
       startedChatId.current = null;
     } else {
@@ -493,8 +495,17 @@ export function ChatPage() {
         } else if (event.type === 'tool') {
           if (event.status === 'started') setAnnouncement(`Using ${event.name.replace(/[_-]+/g, ' ')}`);
           setActiveTools((current) => {
-            const existing = current.filter((tool) => tool.name !== event.name);
-            return [...existing, { name: event.name, status: event.status }];
+            const existing = current.find((tool) => tool.id === event.id);
+            const input = event.input ?? existing?.input;
+            const updated: ActiveTool = {
+              id: event.id,
+              name: event.name,
+              status: event.status,
+              ...(input !== undefined ? { input } : {}),
+            };
+            return existing
+              ? current.map((tool) => (tool.id === event.id ? updated : tool))
+              : [...current, updated];
           });
         } else if (event.type === 'done') {
           completed = true;
@@ -506,12 +517,13 @@ export function ChatPage() {
               .map((message) =>
                 message.id === messageId
                   ? {
-                    ...message,
-                    id: event.messageId,
-                    content: event.text,
-                    toolsUsed: event.toolsUsed,
-                    usage: event.usage,
-                  }
+                      ...message,
+                      id: event.messageId,
+                      content: event.text,
+                      toolsUsed: event.toolsUsed,
+                      toolSteps: event.toolSteps ?? [],
+                      usage: event.usage,
+                    }
                   : message,
               ),
           );
@@ -644,8 +656,17 @@ export function ChatPage() {
       if (!responseIsVisible) return;
       if (event.status === 'started') setAnnouncement(`Using ${event.name.replace(/[_-]+/g, ' ')}`);
       setActiveTools((current) => {
-        const existing = current.filter((tool) => tool.name !== event.name);
-        return [...existing, { name: event.name, status: event.status }];
+        const existing = current.find((tool) => tool.id === event.id);
+        const input = event.input ?? existing?.input;
+        const updated: ActiveTool = {
+          id: event.id,
+          name: event.name,
+          status: event.status,
+          ...(input !== undefined ? { input } : {}),
+        };
+        return existing
+          ? current.map((tool) => (tool.id === event.id ? updated : tool))
+          : [...current, updated];
       });
     } else if (event.type === 'done') {
       if (controller && streamControllerRef.current === controller) setStreaming(false);
@@ -658,6 +679,7 @@ export function ChatPage() {
           role: 'assistant',
           content: event.text,
           toolsUsed: event.toolsUsed,
+          toolSteps: event.toolSteps ?? [],
           ...(event.usage ? { usage: event.usage } : {}),
         };
 
