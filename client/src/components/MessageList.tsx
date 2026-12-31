@@ -1,4 +1,4 @@
-import { useRef, useEffect, useId, useState } from 'react';
+import { useRef, useEffect, useId, memo, type ReactNode, useState } from 'react';
 import type { ActiveTool, Message } from '../api/chats.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -104,6 +104,13 @@ const suggestions = [
   'Explain a tricky idea in simple words',
 ];
 
+const markdownRehypePlugins = [rehypeHighlight];
+
+const markdownComponents = {
+  pre: ({ children }: { children?: ReactNode }) => <MarkdownCodeBlock>{children}</MarkdownCodeBlock>,
+  img: () => null,
+};
+
 function isPersistedMessageId(id: string) {
   return /^[a-f\d]{24}$/i.test(id);
 }
@@ -193,7 +200,7 @@ export function MessageList({
           messages[index - 1]?.role === 'user';
 
         return message.role === 'user' ? (
-          <article key={message.id} className="ml-auto w-fit max-w-[85%]">
+          <article key={message.id} data-message-id={message.id} className="ml-auto w-fit max-w-[85%]">
             <div className="user-message whitespace-pre-wrap rounded-card bg-accent px-5 py-3.5 leading-7 text-accent-text">
               {message.content}
             </div>
@@ -246,8 +253,7 @@ function FollowUpChips({ suggestions, disabled, onPick }: { suggestions: string[
   );
 }
 
-
-function AssistantMessage({
+const AssistantMessage = memo(function AssistantMessage({
   message,
   busy,
   activeTools,
@@ -284,7 +290,7 @@ function AssistantMessage({
   const legacyTools = !pending && savedSteps.length === 0 ? message.toolsUsed ?? [] : [];
   const thinking = pending && busy && !message.content && !liveSteps.some((tool) => tool.status === 'started');
   return (
-    <article>
+    <article data-message-id={message.id}>
       {liveSteps.length > 0 && <ToolStepsPanel steps={liveSteps} />}
       {savedSteps.length > 0 && <ToolStepsPanel steps={savedSteps} />}
       {legacyTools.length > 0 && (
@@ -302,11 +308,8 @@ function AssistantMessage({
       {message.content && (
         <div className="markdown-content leading-8">
           <ReactMarkdown
-            rehypePlugins={[rehypeHighlight]}
-            components={{
-              pre: ({ children }) => <MarkdownCodeBlock>{children}</MarkdownCodeBlock>,
-              img: () => null,
-            }}
+            rehypePlugins={markdownRehypePlugins}
+            components={markdownComponents}
           >
             {message.content}
           </ReactMarkdown>
@@ -368,7 +371,7 @@ function AssistantMessage({
       )}
     </article>
   );
-}
+});
 
 function Spinner({ label }: { label?: string }) {
   const className = 'inline-block size-3.5 shrink-0 rounded-full border-2 border-current border-t-transparent text-accent motion-safe:animate-spin';
