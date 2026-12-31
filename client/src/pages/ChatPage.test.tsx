@@ -2370,7 +2370,7 @@ vi.stubGlobal('matchMedia', () => ({
   it('shows token usage received from the done SSE event', async () => {
     stubConversation(
       'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n' +
-        'event: done\ndata: {"messageId":"reply-3","text":"Streamed reply","toolsUsed":[],"usage":{"inputTokens":12,"outputTokens":6,"isEstimated":true}}\n\n',
+      'event: done\ndata: {"messageId":"reply-3","text":"Streamed reply","toolsUsed":[],"usage":{"inputTokens":12,"outputTokens":6,"isEstimated":true}}\n\n',
     );
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
@@ -2836,6 +2836,22 @@ vi.stubGlobal('matchMedia', () => ({
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('keeps the text and blocks sending while offline', async () => {
+    const user = userEvent.setup();
+    renderChat('/chats');
+    const input = await screen.findByRole('textbox', { name: 'Message' });
+
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    await user.type(input, 'Hello{Enter}');
+    expect(screen.getByText(/You're offline/)).toBeInTheDocument();
+    expect(input).toHaveValue('Hello');
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
   });
 
   describe('voice input', () => {

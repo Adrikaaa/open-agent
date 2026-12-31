@@ -1,3 +1,5 @@
+import useOnlineStatus from '../hooks/useOnlineStatus.ts';
+import OfflineBanner from '../components/OfflineBanner.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client.ts';
@@ -69,6 +71,7 @@ export function isNearBottom(
 }
 
 export function ChatPage() {
+  const online = useOnlineStatus();
   const { chatId } = useParams();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -384,7 +387,7 @@ export function ChatPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = prompt.trim();
-    if (!content || busy || savingTools || pendingStyle) return;
+    if (!online || !content || busy || savingTools || pendingStyle) return;
     const submittedChatId = chatId;
     const submittedDisabledTools = disabledTools;
     const submittedStyle = style;
@@ -822,6 +825,7 @@ export function ChatPage() {
           busy={busy}
           onShortcutsClick={() => openDialog('shortcuts')}
         />
+        {!online && <OfflineBanner />}
         <div className="relative min-h-0 flex-1">
           <section
             ref={scrollContainerRef}
@@ -891,7 +895,7 @@ export function ChatPage() {
           </div>
           <MessageInput
             value={prompt}
-            busy={busy || savingTools || Boolean(pendingStyle)}
+            busy={busy || savingTools || Boolean(pendingStyle) || !online}
             streaming={streaming}
             attachment={attachment}
             attachmentResetKey={`${chatId ?? 'new'}:${attachmentResetKey}`}
