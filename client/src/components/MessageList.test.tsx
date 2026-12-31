@@ -325,6 +325,79 @@ describe('MessageList regeneration', () => {
       screen.queryByRole('button', { name: 'Regenerate answer' }),
     ).not.toBeInTheDocument();
   });
+
+    it('renders source links below the assistant message', () => {
+    renderMessages([
+      {
+        ...assistantMessage('The weather is 25°C.'),
+        sources: [
+          {
+            title: 'Open-Meteo Forecast API',
+            url: 'https://api.open-meteo.com/',
+          },
+          {
+            title: 'Open-Meteo Geocoding API',
+            url: 'https://geocoding-api.open-meteo.com/',
+          },
+        ],
+      },
+    ]);
+
+    expect(screen.getByText('Sources:')).toBeInTheDocument();
+
+    const forecastLink = screen.getByRole('link', {
+      name: 'Open-Meteo Forecast API',
+    });
+
+    expect(forecastLink).toHaveAttribute(
+      'href',
+      'https://api.open-meteo.com/',
+    );
+    expect(forecastLink).toHaveAttribute('target', '_blank');
+    expect(forecastLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    expect(
+      screen.getByRole('link', { name: 'Open-Meteo Geocoding API' }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not render sources when the sources array is empty', () => {
+    renderMessages([
+      {
+        ...assistantMessage('Hello there.'),
+        sources: [],
+      },
+    ]);
+
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
+  });
+
+  it('does not render sources when they are missing', () => {
+    renderMessages([
+      assistantMessage('Hello there.'),
+    ]);
+
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
+  });
+
+  it('does not render sources for user messages', () => {
+    renderMessages([
+      {
+        ...userMessage('Hello'),
+        sources: [
+          {
+            title: 'Example Source',
+            url: 'https://example.com/',
+          },
+        ],
+      },
+    ]);
+
+    expect(screen.queryByText('Sources:')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Example Source' }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe('MessageList tool steps', () => {

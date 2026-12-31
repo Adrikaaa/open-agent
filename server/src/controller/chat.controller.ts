@@ -347,6 +347,7 @@ export class ChatController {
               toolsUsed: event.toolsUsed,
               toolSteps: event.toolSteps,
               ...(event.usage ? { usage: event.usage } : {}),
+              sources: event.sources,
             });
 
             // Generate the title only after the first successful assistant reply.
@@ -362,6 +363,7 @@ export class ChatController {
                 toolsUsed: event.toolsUsed,
                 toolSteps: event.toolSteps,
                 ...(event.usage ? { usage: event.usage } : {}),
+                sources: event.sources,
               });
             }
             this.startSummaryUpdate(chatId, userId);
@@ -478,6 +480,7 @@ export class ChatController {
               toolsUsed: event.toolsUsed,
               toolSteps: event.toolSteps,
               usage: event.usage,
+              sources: event.sources,
             });
 
             if (!updatedMessage) {
@@ -501,6 +504,7 @@ export class ChatController {
               toolsUsed: event.toolsUsed,
               toolSteps: event.toolSteps,
               ...(updatedMessage.usage ? { usage: updatedMessage.usage } : {}),
+              sources: event.sources,
             });
             break;
           }

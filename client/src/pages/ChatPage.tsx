@@ -527,6 +527,7 @@ export function ChatPage() {
                       id: event.messageId,
                       content: event.text,
                       toolsUsed: event.toolsUsed,
+                      sources: event.sources,
                       toolSteps: event.toolSteps ?? [],
                       usage: event.usage,
                     }
@@ -684,6 +685,7 @@ export function ChatPage() {
           role: 'assistant',
           content: event.text,
           toolsUsed: event.toolsUsed,
+          sources: event.sources,
           toolSteps: event.toolSteps ?? [],
           ...(event.usage ? { usage: event.usage } : {}),
         };
