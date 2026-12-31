@@ -34,6 +34,7 @@ import { SearchDialog } from '../components/SearchDialog.tsx';
 import { ResponseStylePicker } from '../components/ResponseStylePicker.tsx';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.ts';
 import { ReplyAnnouncer } from '../components/ReplyAnnouncer.tsx';
+import { useTextSize } from '../hooks/useTextSize.ts';
 import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
 import { useShortcuts } from '../hooks/useShortcuts.ts';
 import useBackgroundDoneTitle from '../hooks/useBackgroundDoneTitle.ts';
@@ -101,6 +102,7 @@ export function ChatPage() {
   // Styles that are still being saved, by chat id, so a slow save only holds up its own chat.
   const [pendingStyles, setPendingStyles] = useState<Partial<Record<string, ResponseStyle>>>({});
   const voice = useSpeechRecognition({ value: prompt, onChange: setPrompt, onError: setError });
+  const { textSize, setTextSize } = useTextSize();
   const abortVoice = voice.abort;
   const bottom = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLElement>(null);
@@ -231,13 +233,11 @@ export function ChatPage() {
       ignore = true;
     };
   }, [abortVoice, chatId]);
-
   useEffect(() => {
     if (isNearBottomRef.current) {
       bottom.current?.scrollIntoView?.({ behavior: 'auto' });
     }
-  }, [messages]);
-
+  }, [messages, chatId]);
   // Show the open chat's title in the browser tab. The cleanup restores the default
   // when the title changes and when this page unmounts, for example after sign-out.
   useEffect(() => {
@@ -825,12 +825,16 @@ export function ChatPage() {
           messages={messages}
           loading={messagesLoading}
           busy={busy}
+          textSize={textSize}
+          onTextSizeChange={setTextSize}
+
           onShortcutsClick={() => openDialog('shortcuts')}
         />
         {!online && <OfflineBanner />}
         <div className="relative min-h-0 flex-1">
           <section
             ref={scrollContainerRef}
+            data-text-size={textSize}
             className="h-full overflow-y-auto px-5 pb-10 pt-4 sm:px-10"
             onScroll={(event) => {
               const container = event.currentTarget;

@@ -83,7 +83,7 @@ export function MessageList({
 
         return message.role === 'user' ? (
           <article key={message.id} className="ml-auto w-fit max-w-[85%]">
-            <div className="whitespace-pre-wrap rounded-card bg-accent px-5 py-3.5 leading-7 text-accent-text">
+            <div className="user-message whitespace-pre-wrap rounded-card bg-accent px-5 py-3.5 leading-7 text-accent-text">
               {message.content}
             </div>
 
@@ -116,6 +116,7 @@ export function MessageList({
     </div>
   );
 }
+
 
 function AssistantMessage({
   message,
