@@ -11,6 +11,11 @@ import {
 import { ThemeProvider } from '../theme/ThemeProvider.tsx';
 import { ChatPage, isNearBottom } from './ChatPage.tsx';
 
+// Usage has its own request. Keeping it out of fetch leaves the call counts in these tests unchanged.
+vi.mock('../api/usage.ts', () => ({
+  getTodayUsage: async () => ({ limit: null, used: 0, resetAt: '2030-01-01T00:00:00.000Z' }),
+}));
+
 vi.mock('../auth/AuthContext.tsx', () => ({
   useAuth: () => ({ user: { name: 'Student' }, logout: vi.fn() }),
 }));

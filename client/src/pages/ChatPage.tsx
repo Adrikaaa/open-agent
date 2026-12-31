@@ -20,6 +20,7 @@ import {
   type Message,
   type ResponseStyle,
 } from '../api/chats.ts';
+import { getTodayUsage, type DailyUsage } from '../api/usage.ts';
 import { readSseStream, type StreamEvent } from '../api/sse.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { AppHeader } from '../components/AppHeader.tsx';
@@ -87,6 +88,7 @@ export function ChatPage() {
   const [attachmentResetKey, setAttachmentResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [dailyUsage, setDailyUsage] = useState<DailyUsage | null>(null);
   const [error, setError] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const drawerWasOpen = useRef(false);
@@ -126,6 +128,50 @@ export function ChatPage() {
   // Show a picked style right away, even though it is still being saved.
   const style = pendingStyle ?? savedStyle;
   const chatIsMissing = Boolean(chatId) && !currentChat;
+
+  // null means there is no limit, or the usage is not loaded yet.
+  const remaining =
+    typeof dailyUsage?.limit === 'number' ? Math.max(dailyUsage.limit - dailyUsage.used, 0) : null;
+  const resetTime = dailyUsage
+    ? new Date(dailyUsage.resetAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+    : '';
+
+  // Load the usage when the page opens and again after each reply.
+  useEffect(() => {
+    if (busy) return;
+    getTodayUsage()
+      .then(setDailyUsage)
+      .catch(() => {}); // The note is optional; the server still enforces the limit.
+  }, [busy]);
+
+  // At the reset time, drop the old block even if the refresh fails. The server still decides.
+  useEffect(() => {
+    if (remaining !== 0 || !dailyUsage) return;
+    const untilReset = Date.parse(dailyUsage.resetAt) - Date.now();
+    // If this device's clock is ahead of the server, wait a minute instead of retrying at once.
+    const timer = window.setTimeout(
+      () => {
+        setDailyUsage(null);
+        getTodayUsage()
+          .then(setDailyUsage)
+          .catch(() => {});
+      },
+      untilReset > 0 ? untilReset : 60_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [remaining, dailyUsage]);
+
+  /** Marks today as used up when the server refused a reply because of the daily limit. */
+  function applyDailyLimit(reason: unknown) {
+    if (!(reason instanceof ApiError) || reason.status !== 429) return false;
+    const resetAt = reason.errors.find((detail) => detail.field === 'resetAt')?.message;
+    if (!resetAt) return false;
+    setDailyUsage((current) => {
+      const limit = current?.limit ?? 0;
+      return { limit, used: limit, resetAt };
+    });
+    return true;
+  }
 
   function setPrompt(value: string) {
     setDrafts((current) => ({ ...current, [draftKey]: value }));
@@ -388,6 +434,8 @@ export function ChatPage() {
     event.preventDefault();
     const content = prompt.trim();
     if (!online || !content || busy || savingTools || pendingStyle) return;
+    // With no messages left, keep the typed text. After the reset time, let the server decide.
+    if (remaining === 0 && dailyUsage && Date.now() < Date.parse(dailyUsage.resetAt)) return;
     const submittedChatId = chatId;
     const submittedDisabledTools = disabledTools;
     const submittedStyle = style;
@@ -405,9 +453,10 @@ export function ChatPage() {
     setStreaming(true);
     setAnnouncement('QuietChat is replying');
     resetAutoScroll();
+    const sentMessageId = crypto.randomUUID();
     setMessages((current) => [
       ...current,
-      { id: crypto.randomUUID(), role: 'user', content },
+      { id: sentMessageId, role: 'user', content },
       { id: 'assistant-pending', role: 'assistant', content: '' },
     ]);
     try {
@@ -434,6 +483,16 @@ export function ChatPage() {
         finishAbortedResponse(submittedChatId, responseChatId, receivedConversation);
         return;
       }
+      if (applyDailyLimit(reason)) {
+        // Nothing was saved, so put the text and file back and remove the unsent message.
+        setDrafts((current) => ({ ...current, [draftKey]: current[draftKey] || content }));
+        if (currentChatId.current === submittedChatId) setAttachment((current) => current ?? attachment);
+        setMessages((current) =>
+          current.filter((message) => message.id !== sentMessageId && message.id !== 'assistant-pending'),
+        );
+        return;
+      }
+
       const responseIsVisible =
         currentChatId.current === (responseChatId ?? submittedChatId) ||
         (responseChatId !== undefined && startedChatId.current === responseChatId);
@@ -553,11 +612,14 @@ export function ChatPage() {
     } catch (reason) {
       if (requestId === regenerationId.current) {
         setAnnouncement('');
-        setError(
-          reason instanceof ApiError
-            ? reason.message
-            : 'The assistant could not regenerate its answer. Please try again.',
-        );
+        // At the daily limit, the note above the message box shows the reset time, as for Send.
+        if (!applyDailyLimit(reason)) {
+          setError(
+            reason instanceof ApiError
+              ? reason.message
+              : 'The assistant could not regenerate its answer. Please try again.',
+          );
+        }
 
         setMessages((current) => current.filter((message) => message.id !== temporaryId));
 
@@ -899,10 +961,18 @@ export function ChatPage() {
               onChange={(next) => void changeStyle(next)}
             />
           </div>
+          {remaining !== null && remaining <= 10 && (
+            <p role="status" className="mx-auto mb-2 max-w-3xl px-2 text-sm text-muted">
+              {remaining === 0
+                ? `No messages left today. The limit resets on ${resetTime}.`
+                : `${remaining} ${remaining === 1 ? 'message' : 'messages'} left today.`}
+            </p>
+          )}
           <MessageInput
             value={prompt}
             busy={busy || savingTools || Boolean(pendingStyle) || !online}
             streaming={streaming}
+            sendBlocked={remaining === 0}
             attachment={attachment}
             attachmentResetKey={`${chatId ?? 'new'}:${attachmentResetKey}`}
             inputRef={input}
