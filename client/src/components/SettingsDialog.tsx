@@ -81,7 +81,7 @@ export function SettingsDialog({ onClose }: Props) {
           <div key={key} className="mb-4">
             <label htmlFor={`${titleId}-${key}`} className="mb-1.5 block text-sm font-medium">{label}</label>
             <textarea id={`${titleId}-${key}`} ref={index === 0 ? firstField : undefined} rows={4}
-              value={values[key]} maxLength={MAX_INSTRUCTIONS_LENGTH} disabled={loading} placeholder={placeholder}
+              value={values[key]} maxLength={MAX_INSTRUCTIONS_LENGTH} disabled={loading || saving} placeholder={placeholder}
               aria-describedby={`${titleId}-${key}-count`}
               onChange={(event) => update(key, event.target.value)}
               className="w-full resize-y rounded-card bg-field px-3 py-2 text-sm placeholder:text-muted disabled:opacity-60" />

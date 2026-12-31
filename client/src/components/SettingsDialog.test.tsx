@@ -76,6 +76,29 @@ describe('SettingsDialog', () => {
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
   });
 
+  it('disables editing until a delayed save finishes', async () => {
+    let finishSave: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Promise<Response>((resolve) => { finishSave = resolve; });
+      return Promise.resolve(Response.json({ success: true, message: 'Loaded', data: { instructions: { about: '', style: '' } } }));
+    }));
+    const user = userEvent.setup();
+    render(<SettingsDialog onClose={vi.fn()} />);
+    const about = await screen.findByRole('textbox', { name: 'About you' });
+    await waitFor(() => expect(about).toBeEnabled());
+
+    await user.type(about, 'Student');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(about).toBeDisabled();
+    await user.type(about, ' ignored');
+    expect(about).toHaveValue('Student');
+
+    finishSave(Response.json({ success: true, message: 'Saved', data: { instructions: { about: 'Student', style: '' } } }));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(about).toBeEnabled();
+    expect(about).toHaveValue('Student');
+  });
+
   it('shows the server error and keeps the typed text when saving fails', async () => {
     stubInstructionsApi({ about: '', style: '' }, 'Could not save right now');
     const user = userEvent.setup();
