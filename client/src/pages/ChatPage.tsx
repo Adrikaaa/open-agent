@@ -29,7 +29,7 @@ import { Icon } from '../components/Icon.tsx';
 import { IconButton } from '../components/IconButton.tsx';
 import { ChatToolsMenu } from '../components/ChatToolsMenu.tsx';
 import { MessageInput } from '../components/MessageInput.tsx';
-import { MessageList } from '../components/MessageList.tsx';
+import { MessageList, type FollowUps } from '../components/MessageList.tsx';
 import { QuickSwitcher } from '../components/QuickSwitcher.tsx';
 import { SearchDialog } from '../components/SearchDialog.tsx';
 import { ResponseStylePicker } from '../components/ResponseStylePicker.tsx';
@@ -100,6 +100,7 @@ export function ChatPage() {
   const [dialog, setDialog] = useState<ChatDialog | null>(null);
   const [newChatDisabledTools, setNewChatDisabledTools] = useState<string[]>([]);
   const [savingTools, setSavingTools] = useState(false);
+  const [followUps, setFollowUps] = useState<(FollowUps & { conversationId: string }) | null>(null);
   const [newChatStyle, setNewChatStyle] = useState<ResponseStyle>('default');
   // Styles that are still being saved, by chat id, so a slow save only holds up its own chat.
   const [pendingStyles, setPendingStyles] = useState<Partial<Record<string, ResponseStyle>>>({});
@@ -118,6 +119,8 @@ export function ChatPage() {
   const isNearBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  // Counts sent messages so a finished older stream cannot change the state of a newer one.
+  const latestStreamId = useRef(0);
   const currentChat = chats.find((chat) => chat.id === chatId);
   const activeTitle = currentChat?.title;
   const title = activeTitle || 'New chat';
@@ -230,6 +233,7 @@ export function ChatPage() {
     if (!isStartedChatStream) setActiveTools([]);
     abortVoice();
     setError('');
+    setFollowUps(null);
     setAttachment(undefined);
 
     if (!chatId) {
@@ -283,7 +287,7 @@ export function ChatPage() {
     if (isNearBottomRef.current) {
       bottom.current?.scrollIntoView?.({ behavior: 'auto' });
     }
-  }, [messages, chatId]);
+  }, [messages, chatId, followUps]);
   // Show the open chat's title in the browser tab. The cleanup restores the default
   // when the title changes and when this page unmounts, for example after sign-out.
   useEffect(() => {
@@ -430,23 +434,37 @@ export function ChatPage() {
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = prompt.trim();
     if (!online || !content || busy || savingTools || pendingStyle) return;
     // With no messages left, keep the typed text. After the reset time, let the server decide.
     if (remaining === 0 && dailyUsage && Date.now() < Date.parse(dailyUsage.resetAt)) return;
-    const submittedChatId = chatId;
-    const submittedDisabledTools = disabledTools;
-    const submittedStyle = style;
-    let responseChatId = chatId;
-    let receivedConversation = false;
-    const controller = new AbortController();
-    streamControllerRef.current = controller;
-    abortVoice();
     setPrompt('');
     setAttachment(undefined);
     setAttachmentResetKey((current) => current + 1);
+    void sendMessage(content, attachment);
+  }
+
+  function sendFollowUp(text: string) {
+    if (!online || busy || savingTools || pendingStyle) return;
+    if (remaining === 0 && dailyUsage && Date.now() < Date.parse(dailyUsage.resetAt)) return;
+    void sendMessage(text);
+  }
+
+  async function sendMessage(content: string, submittedAttachment?: ChatAttachment) {
+    const submittedChatId = chatId;
+    const submittedDisabledTools = disabledTools;
+    const submittedStyle = style;
+    const streamId = ++latestStreamId.current;
+    const isLatest = () => latestStreamId.current === streamId;
+    let responseChatId = chatId;
+    let receivedConversation = false;
+    let answered = false;
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+    abortVoice();
+    setFollowUps(null);
     setError('');
     setActiveTools([]);
     setBusy(true);
@@ -463,7 +481,7 @@ export function ChatPage() {
       const response = await streamMessage(
         content,
         chatId,
-        attachment,
+        submittedAttachment,
         chatId ? undefined : submittedDisabledTools,
         submittedStyle,
         controller.signal,
@@ -472,8 +490,21 @@ export function ChatPage() {
       for await (const streamEvent of readSseStream(response.body)) {
         if (controller.signal.aborted) break;
         if (streamEvent.type === 'conversation') receivedConversation = true;
-        applyEvent(streamEvent, submittedChatId, responseChatId, submittedDisabledTools, submittedStyle, controller);
+        applyEvent(
+          streamEvent,
+          submittedChatId,
+          responseChatId,
+          submittedDisabledTools,
+          submittedStyle,
+          controller,
+          isLatest(),
+        );
         if (streamEvent.type === 'conversation') responseChatId = streamEvent.conversationId;
+        // The answer is saved, so free the composer while the title and suggestions arrive.
+        if (streamEvent.type === 'done') {
+          answered = true;
+          if (isLatest()) setBusy(false);
+        }
       }
       if (controller.signal.aborted) {
         finishAbortedResponse(submittedChatId, responseChatId, receivedConversation);
@@ -483,10 +514,12 @@ export function ChatPage() {
         finishAbortedResponse(submittedChatId, responseChatId, receivedConversation);
         return;
       }
+      // A failure after the answer arrived, or from an older stream, must not touch the newer state.
+      if (answered || !isLatest()) return;
       if (applyDailyLimit(reason)) {
         // Nothing was saved, so put the text and file back and remove the unsent message.
         setDrafts((current) => ({ ...current, [draftKey]: current[draftKey] || content }));
-        if (currentChatId.current === submittedChatId) setAttachment((current) => current ?? attachment);
+        if (currentChatId.current === submittedChatId) setAttachment((current) => current ?? submittedAttachment);
         setMessages((current) =>
           current.filter((message) => message.id !== sentMessageId && message.id !== 'assistant-pending'),
         );
@@ -506,9 +539,10 @@ export function ChatPage() {
     } finally {
       if (streamControllerRef.current === controller) {
         streamControllerRef.current = null;
-        setBusy(false);
         setStreaming(false);
       }
+      // A regeneration may have started while this stream was still waiting for suggestions.
+      if (isLatest()) setBusy(false);
     }
   }
 
@@ -531,6 +565,9 @@ export function ChatPage() {
     const temporaryId = 'assistant-regenerating';
     const requestId = ++regenerationId.current;
     regenerationInProgress.current = true;
+    // The old answer's suggestions no longer apply, including any still on their way.
+    latestStreamId.current += 1;
+    setFollowUps(null);
 
     setError('');
     setActiveTools([]);
@@ -671,6 +708,7 @@ export function ChatPage() {
     initialTools: string[] = [],
     initialStyle: ResponseStyle = 'default',
     controller?: AbortController,
+    isLatestStream = true,
   ) {
     const responseIsVisible =
       currentChatId.current === (responseChatId ?? submittedChatId) ||
@@ -768,6 +806,10 @@ export function ChatPage() {
       setChats((current) =>
         current.map((chat) => (chat.id === event.conversationId ? { ...chat, title: event.title } : chat)),
       );
+    } else if (event.type === 'suggestions') {
+      // Late suggestions are dropped once the user switches chats or sends another message.
+      if (!responseIsVisible || !isLatestStream || event.conversationId !== responseChatId) return;
+      setFollowUps({ conversationId: event.conversationId, messageId: event.messageId, suggestions: event.suggestions });
     } else if (event.type === 'error') {
       if (controller && streamControllerRef.current === controller) setStreaming(false);
       if (!responseIsVisible) return;
@@ -921,6 +963,8 @@ export function ChatPage() {
             )}
             <MessageList
                 userName={user?.name}
+              followUps={online && remaining !== 0 && followUps?.conversationId === chatId ? followUps : null}
+              onFollowUp={sendFollowUp}
               messages={messages}
               loading={messagesLoading}
               busy={busy || Boolean(pendingStyle)}
