@@ -21,7 +21,11 @@ afterEach(() => {
 });
 
 it('scrolls to loaded messages without treating the scroll promise as effect cleanup', async () => {
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -88,8 +92,13 @@ describe('chat workspace', () => {
   }
 
   beforeEach(() => {
-    window.localStorage.clear();
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+window.localStorage.clear();
+
+vi.stubGlobal('matchMedia', () => ({
+  matches: false,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+}));
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -276,8 +285,10 @@ describe('chat workspace', () => {
 
   it('keeps the sidebar collapsed after remount', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(min-width: 768px)',
-    }));
+  matches: query === '(min-width: 768px)',
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+}));
     const user = userEvent.setup();
     const firstRender = renderChat('/chats');
 
@@ -296,6 +307,8 @@ describe('chat workspace', () => {
     window.localStorage.setItem('quietchat:sidebar-collapsed', 'true');
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(min-width: 768px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
     }));
     const user = userEvent.setup();
     const firstRender = renderChat('/chats');
@@ -312,6 +325,12 @@ describe('chat workspace', () => {
   });
 
   it('does not save mobile drawer open or close actions', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+  matches: false,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+}));
+
     const user = userEvent.setup();
     renderChat('/chats');
 
@@ -326,6 +345,8 @@ describe('chat workspace', () => {
   it('still collapses when sidebar storage throws', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(min-width: 768px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
     }));
     const originalGetItem = window.localStorage.getItem;
     const originalSetItem = window.localStorage.setItem;
@@ -3337,6 +3358,287 @@ describe('isNearBottom', () => {
   });
 });
 
+describe('ChatPage mobile sidebar', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
+  });
+
+  it('opens the mobile sidebar when menu button is clicked', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const menuButton = screen.getByRole('button', { name: /open sidebar/i });
+
+    await user.click(menuButton);
+
+    expect(screen.getByRole('dialog', { name: 'Chat sidebar' })).toBeInTheDocument();
+  });
+
+  it('closes the mobile sidebar when backdrop is clicked', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+
+    const backdrop = screen.getByRole('button', { name: 'Close menu' });
+
+    await user.click(backdrop);
+
+    expect(screen.queryByRole('dialog', { name: 'Chat sidebar' })).not.toBeInTheDocument();
+  });
+
+  it('closes the mobile sidebar when Escape is pressed', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: 'Chat sidebar' })).not.toBeInTheDocument();
+  });
+
+  it('closes the mobile sidebar when New Chat is clicked', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+    await user.click(screen.getByRole('button', { name: /new chat/i }));
+
+    expect(screen.queryByRole('dialog', { name: 'Chat sidebar' })).not.toBeInTheDocument();
+  });
+
+  it('moves focus into the mobile sidebar when opened', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+
+    expect(screen.getByRole('dialog', { name: 'Chat sidebar' })).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it('returns focus to the menu button when the mobile sidebar closes', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const menuButton = screen.getByRole('button', { name: /open sidebar/i });
+
+    await user.click(menuButton);
+    await user.keyboard('{Escape}');
+
+    expect(menuButton).toHaveFocus();
+  });
+
+  it('wraps focus from the last element to the first on Tab', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {} as DOMRect,
+    ] as unknown as DOMRectList);
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+
+    const sidebar = await screen.findByRole('dialog', {
+      name: 'Chat sidebar',
+    });
+
+    const focusable = Array.from(
+      sidebar.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    last.focus();
+    expect(last).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+
+    expect(first).toHaveFocus();
+  });
+
+  it('wraps focus from the first element to the last on Shift+Tab', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {} as DOMRect,
+    ] as unknown as DOMRectList);
+
+    render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+
+    const sidebar = await screen.findByRole('dialog', {
+      name: 'Chat sidebar',
+    });
+
+    const focusable = Array.from(
+      sidebar.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    first.focus();
+    expect(first).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+
+    expect(last).toHaveFocus();
+  });
+
+  it('closes the mobile drawer and removes the focus trap when resized to desktop', async () => {
+    const user = userEvent.setup();
+
+    let isMobile = true;
+    const mediaQuery = new EventTarget() as MediaQueryList;
+
+    Object.defineProperties(mediaQuery, {
+      matches: { get: () => isMobile },
+      media: { value: '(max-width: 767px)' },
+      onchange: { value: null, writable: true },
+    });
+
+    vi.spyOn(window, 'matchMedia').mockReturnValue(mediaQuery);
+
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {} as DOMRect,
+    ] as unknown as DOMRectList);
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/chats']}>
+        <ThemeProvider>
+          <Routes>
+            <Route path="/chats" element={<ChatPage />} />
+          </Routes>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /open sidebar/i }));
+
+    const sidebar = await screen.findByRole('dialog', {
+      name: 'Chat sidebar',
+    });
+
+    const focusable = Array.from(
+      sidebar.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const main = container.querySelector('main');
+
+    expect(main).toHaveAttribute('inert');
+
+    isMobile = false;
+
+    const resizeEvent = new Event('change');
+    Object.defineProperty(resizeEvent, 'matches', { value: false });
+    mediaQuery.dispatchEvent(resizeEvent);
+
+    await waitFor(() => {
+      expect(main).not.toHaveAttribute('inert');
+      expect(screen.queryByRole('dialog', { name: 'Chat sidebar' })).not.toBeInTheDocument();
+    });
+
+    last.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(last).toHaveFocus();
+
+    first.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(first).toHaveFocus();
+  });
+});
+
 describe('chat loading placeholders', () => {
   const chats = [
     { id: 'chat-1', title: 'First', updatedAt: new Date().toISOString() },
@@ -3348,15 +3650,24 @@ describe('chat loading placeholders', () => {
       success: true,
       data: { messages: [{ id: content, role: 'assistant', content }] },
     });
+
   const never = () => new Promise<Response>(() => {});
 
   function renderPage(path: string, respond: (url: string) => Response | Promise<Response>) {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => respond(url)),
     );
-    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
     render(
       <MemoryRouter initialEntries={[path]}>
         <ThemeProvider>
